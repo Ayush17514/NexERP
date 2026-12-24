@@ -12,3 +12,10 @@ spring:
 
   flyway:
     enabled: true
+
+nexerp:
+  security:
+    jwt:
+      secret: ${NEXERP_JWT_SECRET:nexerp-dev-only-jwt-secret-change-in-production-2026-minimum-32-bytes}
+      issuer: nexerp
+      expiration-seconds: ${NEXERP_JWT_EXPIRATION_SECONDS:3600}

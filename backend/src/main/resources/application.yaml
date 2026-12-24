@@ -4,3 +4,10 @@ spring:
 
   profiles:
     active: dev
+
+nexerp:
+  security:
+    jwt:
+      secret: ${NEXERP_JWT_SECRET}
+      issuer: nexerp
+      expiration-seconds: ${NEXERP_JWT_EXPIRATION_SECONDS:3600}

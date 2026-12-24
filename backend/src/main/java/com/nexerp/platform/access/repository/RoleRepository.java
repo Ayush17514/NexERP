@@ -1,4 +1,3 @@
-
 package com.nexerp.platform.access.repository;
 
 import com.nexerp.platform.access.entity.Role;
@@ -12,6 +11,10 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
 
     List<Role> findAllByTenant_Id(UUID tenantId);
 
+    List<Role> findAllByTenant_IdAndIdIn(UUID tenantId, List<UUID> ids);
+
+    Optional<Role> findByTenant_IdAndId(UUID tenantId, UUID id);
+
     Optional<Role> findByTenant_IdAndNameIgnoreCase(
         UUID tenantId,
         String name
@@ -20,5 +23,11 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
     boolean existsByTenant_IdAndNameIgnoreCase(
         UUID tenantId,
         String name
+    );
+
+    boolean existsByTenant_IdAndNameIgnoreCaseAndIdNot(
+        UUID tenantId,
+        String name,
+        UUID id
     );
 }
