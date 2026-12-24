@@ -5,6 +5,7 @@ import com.nexerp.platform.access.repository.UserRoleRepository;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
 import com.nexerp.platform.auth.dto.LoginRequest;
+import com.nexerp.platform.auth.entity.RefreshToken;
 import com.nexerp.platform.security.AuthenticatedUser;
 import com.nexerp.platform.security.JwtService;
 import com.nexerp.platform.tenant.dto.TenantResponse;
@@ -12,15 +13,19 @@ import com.nexerp.platform.tenant.entity.Tenant;
 import com.nexerp.platform.tenant.repository.TenantRepository;
 import com.nexerp.platform.user.entity.User;
 import com.nexerp.platform.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 
 @Service
 public class AuthService {
+
+    static final int MAX_FAILED_ATTEMPTS = 5;
 
     private final TenantRepository tenantRepository;
     private final UserRepository userRepository;
@@ -28,6 +33,26 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditService auditService;
+    private final RefreshTokenService refreshTokenService;
+
+    @Autowired
+    public AuthService(
+        TenantRepository tenantRepository,
+        UserRepository userRepository,
+        UserRoleRepository userRoleRepository,
+        PasswordEncoder passwordEncoder,
+        JwtService jwtService,
+        AuditService auditService,
+        RefreshTokenService refreshTokenService
+    ) {
+        this.tenantRepository = tenantRepository;
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.auditService = auditService;
+        this.refreshTokenService = refreshTokenService;
+    }
 
     public AuthService(
         TenantRepository tenantRepository,
@@ -37,12 +62,7 @@ public class AuthService {
         JwtService jwtService,
         AuditService auditService
     ) {
-        this.tenantRepository = tenantRepository;
-        this.userRepository = userRepository;
-        this.userRoleRepository = userRoleRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
-        this.auditService = auditService;
+        this(tenantRepository, userRepository, userRoleRepository, passwordEncoder, jwtService, auditService, null);
     }
 
     @Transactional
@@ -62,70 +82,95 @@ public class AuthService {
 
         if (user.getStatus() != User.Status.ACTIVE) {
             auditService.record(
-                tenant,
-                user.getId(),
-                "AUTH_LOGIN_BLOCKED",
-                "USER",
-                user.getId().toString(),
-                "Login blocked for user status " + user.getStatus(),
-                ipAddress
+                tenant, user.getId(), "AUTH_LOGIN_BLOCKED", "USER", user.getId().toString(),
+                "Login blocked for user status " + user.getStatus(), ipAddress
             );
             throw new UnauthorizedException("User account is " + user.getStatus().name().toLowerCase(Locale.ROOT));
         }
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            int attempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(attempts);
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                user.setStatus(User.Status.LOCKED);
+                user.setLockedAt(OffsetDateTime.now());
+                userRepository.save(user);
+                auditService.record(
+                    tenant, user.getId(), "AUTH_ACCOUNT_LOCKED", "USER", user.getId().toString(),
+                    "Account locked after " + attempts + " failed login attempts", ipAddress
+                );
+                throw new UnauthorizedException("Account locked after repeated failed login attempts");
+            }
+            userRepository.save(user);
             auditService.record(
-                tenant,
-                user.getId(),
-                "AUTH_LOGIN_FAILED",
-                "USER",
-                user.getId().toString(),
-                "Invalid password attempt for " + user.getEmail(),
-                ipAddress
+                tenant, user.getId(), "AUTH_LOGIN_FAILED", "USER", user.getId().toString(),
+                "Invalid password attempt (" + attempts + "/" + MAX_FAILED_ATTEMPTS + ") for " + user.getEmail(), ipAddress
             );
             throw new UnauthorizedException("Invalid organization, email, or password");
         }
 
-        List<String> roles = userRoleRepository.findRoleNamesByTenantIdAndUserId(
-            tenant.getId(),
-            user.getId()
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedAt() != null) {
+            user.setFailedLoginAttempts(0);
+            user.setLockedAt(null);
+            userRepository.save(user);
+        }
+
+        AuthResponse response = buildAuthResponse(tenant, user);
+        auditService.record(
+            tenant, user.getId(), "AUTH_LOGIN_SUCCESS", "USER", user.getId().toString(),
+            "User signed in: " + user.getEmail(), ipAddress
         );
-        List<String> permissions = userRoleRepository.findPermissionCodesByTenantIdAndUserId(
-            tenant.getId(),
-            user.getId()
+        return response;
+    }
+
+    @Transactional
+    public AuthResponse refresh(String rawRefreshToken, String ipAddress) {
+        if (refreshTokenService == null) {
+            throw new UnauthorizedException("Refresh tokens are not configured");
+        }
+        RefreshToken rotated = refreshTokenService.rotate(rawRefreshToken);
+        Tenant tenant = rotated.getTenant();
+        if (tenant.getStatus() != Tenant.Status.ACTIVE) {
+            throw new UnauthorizedException("Organization is not active");
+        }
+        User user = userRepository.findByTenant_IdAndId(tenant.getId(), rotated.getUserId())
+            .orElseThrow(() -> new UnauthorizedException("User not found"));
+        if (user.getStatus() != User.Status.ACTIVE) {
+            throw new UnauthorizedException("User account is not active");
+        }
+        AuthResponse response = buildAuthResponse(tenant, user);
+        auditService.record(
+            tenant, user.getId(), "AUTH_TOKEN_REFRESHED", "USER", user.getId().toString(),
+            "Refreshed access token for " + user.getEmail(), ipAddress
         );
+        return response;
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (refreshTokenService != null) {
+            refreshTokenService.revoke(rawRefreshToken);
+        }
+    }
+
+    private AuthResponse buildAuthResponse(Tenant tenant, User user) {
+        List<String> roles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenant.getId(), user.getId());
+        List<String> permissions = userRoleRepository.findPermissionCodesByTenantIdAndUserId(tenant.getId(), user.getId());
 
         AuthenticatedUser principal = new AuthenticatedUser(
-            user.getId(),
-            tenant.getId(),
-            tenant.getSlug(),
-            user.getEmail(),
-            roles,
-            permissions
+            user.getId(), tenant.getId(), tenant.getSlug(), user.getEmail(), roles, permissions
         );
-
         String accessToken = jwtService.generateToken(principal);
-
-        auditService.record(
-            tenant,
-            user.getId(),
-            "AUTH_LOGIN_SUCCESS",
-            "USER",
-            user.getId().toString(),
-            "User signed in: " + user.getEmail(),
-            ipAddress
-        );
+        String refreshToken = refreshTokenService != null
+            ? refreshTokenService.issue(tenant, user.getId())
+            : null;
 
         return new AuthResponse(
             accessToken,
+            refreshToken,
             "Bearer",
             jwtService.getExpirationSeconds(),
-            new AuthResponse.UserSummary(
-                user.getId(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getEmail()
-            ),
+            new AuthResponse.UserSummary(user.getId(), user.getFirstName(), user.getLastName(), user.getEmail()),
             TenantResponse.from(tenant),
             roles,
             permissions

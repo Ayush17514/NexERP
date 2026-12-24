@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NexERP — Brand Mark Exploration (6 Concepts)</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #f8f7f4;
+        --surface: #ffffff;
+        --ink: #111315;
+        --ink-2: #4b5056;
+        --ink-3: #6b7076;
+        --hairline: #e5e2dc;
+        --border: #d4d0c7;
+        --pine: #0f4c3a;
+        --pine-light: #7ec4ac;
+        --pine-soft: #e7f1ed;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--paper);
+        background-image:
+          linear-gradient(to right, rgba(17, 19, 21, 0.045) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(17, 19, 21, 0.045) 1px, transparent 1px);
+        background-size: 44px 44px;
+        color: var(--ink);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
+      }
+
+      .mono {
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+      }
+
+      .wordmark {
+        font-family: 'Instrument Sans', 'Inter', sans-serif;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        line-height: 1;
+      }
+
+      .page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 40px 24px 72px;
+      }
+
+      header.masthead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: 28px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 36px;
+      }
+
+      .eyebrow {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--pine);
+        margin: 0 0 10px;
+      }
+
+      h1 {
+        font-family: 'Instrument Sans', 'Inter', sans-serif;
+        font-size: clamp(1.9rem, 3.2vw, 2.55rem);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+        margin: 0;
+      }
+
+      .subtitle {
+        max-width: 46ch;
+        font-size: 14px;
+        color: var(--ink-2);
+        margin: 10px 0 0;
+      }
+
+      .spec-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .spec-pill {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10.5px;
+        padding: 5px 10px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink-2);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+
+      @media (max-width: 880px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        position: relative;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 16px 40px -28px rgba(17, 19, 21, 0.18);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .card-top {
+        padding: 20px 22px 16px;
+        border-bottom: 1px solid var(--hairline);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--pine);
+        background: var(--pine-soft);
+        border: 1px solid rgba(15, 76, 58, 0.2);
+        padding: 3px 8px;
+        border-radius: 4px;
+      }
+
+      .card-title {
+        font-family: 'Instrument Sans', 'Inter', sans-serif;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 8px 0 4px;
+      }
+
+      .card-desc {
+        font-size: 13px;
+        color: var(--ink-2);
+        margin: 0;
+        max-width: 48ch;
+      }
+
+      .scale-strip {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 24px 22px 20px;
+        border-bottom: 1px solid var(--hairline);
+        background: #fcfbf9;
+      }
+
+      .scale-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .scale-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink);
+        --accent: var(--pine);
+      }
+
+      .scale-label {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        color: var(--ink-3);
+      }
+
+      .surface-strip {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .swatch {
+        padding: 20px 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .swatch-paper {
+        background: var(--paper);
+        color: var(--ink);
+        --accent: var(--pine);
+        border-right: 1px solid var(--hairline);
+      }
+
+      .swatch-ink {
+        background: var(--ink);
+        color: #ffffff;
+        --accent: var(--pine-light);
+        border-right: 1px solid #272a2e;
+      }
+
+      .swatch-pine {
+        background: var(--pine);
+        color: #ffffff;
+        --accent: #a7dfd0;
+      }
+
+      .lockup {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 16.5px;
+      }
+
+      .swatch-tag {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.62;
+      }
+
+      .card-foot {
+        padding: 12px 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 11.5px;
+        color: var(--ink-2);
+        background: var(--surface);
+      }
+
+      .trait {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: var(--ink-3);
+      }
+
+      .trait strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .summary-table-wrap {
+        margin-top: 36px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+
+      .summary-head {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--hairline);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--ink-2);
+        background: #fcfbf9;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 13px;
+      }
+
+      th,
+      td {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      th {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--ink-3);
+        font-weight: 500;
+      }
+
+      .footer-note {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10.5px;
+        color: var(--ink-3);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">Brand Identity Specimen · NexERP</p>
+          <h1>Six Geometric Mark Concepts</h1>
+          <p class="subtitle">
+            Each concept is constructed on a pure 24×24 vector grid with zero gradients, calibrated for sharp legibility at 16px favicon scale across warm paper, deep ink, and evergreen pine.
+          </p>
+        </div>
+        <div class="spec-pills">
+          <span class="spec-pill">VIEWBOX 24×24</span>
+          <span class="spec-pill">#F8F7F4 · #111315 · #0F4C3A</span>
+          <span class="spec-pill">INSTRUMENT SANS</span>
+        </div>
+      </header>
+
+      <main id="cards" class="grid"></main>
+
+      <section class="summary-table-wrap">
+        <div class="summary-head">Quick Personality Matrix</div>
+        <div style="overflow-x: auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Option</th>
+                <th>Core Concept</th>
+                <th>16px Clarity</th>
+                <th>Strongest Personality Trait</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="footer-note">
+        <span>Preview only — BrandMark.tsx and favicon.svg remain untouched until you choose.</span>
+        <span>Reply with Option A–F (e.g., “Use Option B”) to ship across app &amp; favicon.</span>
+      </div>
+    </div>
+
+    <script>
+      const OPTIONS = [
+        {
+          id: 'A',
+          badge: 'Option A · Current',
+          name: 'Ledger Cube',
+          desc: 'Isometric tri-plane cube with split ledger slabs representing balanced multi-tenant ledgers.',
+          clarity: 'Good (simplified at 16px)',
+          trait: 'Architectural · Modular',
+          svg: `
+            <polygon points="12,2.15 19.79,6.65 12,11.15 4.21,6.65" fill="currentColor" />
+            <polygon points="3.47,7.93 11.26,12.43 11.26,16.18 3.47,11.68" fill="currentColor" fill-opacity="0.78" />
+            <polygon points="3.47,13.18 11.26,17.68 11.26,21.43 3.47,16.93" fill="currentColor" fill-opacity="0.78" />
+            <polygon points="12.74,12.43 20.53,7.93 20.53,16.93 12.74,21.43" fill="currentColor" fill-opacity="0.52" />
+          `,
+        },
+        {
+          id: 'B',
+          badge: 'Option B',
+          name: 'Monolith “N”',
+          desc: 'Swiss geometric “N” built from two solid vertical pillars, a crisp diagonal datum, and an active evergreen seal.',
+          clarity: 'Razor sharp',
+          trait: 'Authoritative · Institutional',
+          svg: `
+            <rect x="3.5" y="3.5" width="4.5" height="17" fill="currentColor" />
+            <polygon points="3.5,3.5 8.5,3.5 20.5,20.5 15.5,20.5" fill="currentColor" />
+            <rect x="16" y="9.2" width="4.5" height="11.3" fill="currentColor" />
+            <rect x="16" y="3.5" width="4.5" height="4.5" fill="var(--accent)" />
+          `,
+        },
+        {
+          id: 'C',
+          badge: 'Option C',
+          name: 'Isolated Vault Grid',
+          desc: 'Minimal 2×2 modular vault matrix with wide gutters and one highlighted evergreen active tenant cell.',
+          clarity: 'Ultra crisp',
+          trait: 'Systematic · Multi-Tenant',
+          svg: `
+            <rect x="3" y="3" width="7.75" height="7.75" rx="1.4" fill="currentColor" />
+            <rect x="13.25" y="3" width="7.75" height="7.75" rx="1.4" fill="var(--accent)" />
+            <rect x="3" y="13.25" width="7.75" height="7.75" rx="1.4" fill="currentColor" fill-opacity="0.72" />
+            <rect x="13.25" y="13.25" width="7.75" height="7.75" rx="1.4" fill="currentColor" fill-opacity="0.38" />
+          `,
+        },
+        {
+          id: 'D',
+          badge: 'Option D',
+          name: 'Nexus Brackets',
+          desc: 'Dual interlocking geometric brackets framing a central keystone node — symbolizing “Nex” orchestration.',
+          clarity: 'Very crisp',
+          trait: 'Connected · Engineered',
+          svg: `
+            <path d="M3.2 14V3.2H14V6.8H6.8V14H3.2Z" fill="currentColor" />
+            <path d="M20.8 10V20.8H10V17.2H17.2V10H20.8Z" fill="currentColor" />
+            <rect x="9.3" y="9.3" width="5.4" height="5.4" rx="0.9" fill="var(--accent)" />
+          `,
+        },
+        {
+          id: 'E',
+          badge: 'Option E',
+          name: 'Stacked Balance Planes',
+          desc: 'Three precision offset horizontal ledger bars forming a stepped architectural silhouette.',
+          clarity: 'Unmistakable',
+          trait: 'Minimal · Swiss Editorial',
+          svg: `
+            <rect x="3" y="3.6" width="12.5" height="3.6" rx="0.8" fill="currentColor" />
+            <rect x="5.75" y="10.2" width="12.5" height="3.6" rx="0.8" fill="var(--accent)" />
+            <rect x="8.5" y="16.8" width="12.5" height="3.6" rx="0.8" fill="currentColor" />
+          `,
+        },
+        {
+          id: 'F',
+          badge: 'Option F',
+          name: 'Drafting Stamp',
+          desc: 'Industrial drafting frame enclosing a razor-cut geometric “N” tick with a corner registration mark.',
+          clarity: 'Sharp & distinctive',
+          trait: 'Precision · Hardware Craft',
+          svg: `
+            <rect x="3" y="3" width="18" height="18" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9" />
+            <path d="M7.6 16.5V7.5L16.4 16.5V9.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" />
+            <rect x="14.7" y="5.8" width="3.5" height="3.5" rx="0.5" fill="var(--accent)" />
+          `,
+        },
+      ];
+
+      function renderSvg(inner, size) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${inner}</svg>`;
+      }
+
+      const cardsRoot = document.getElementById('cards');
+      const matrixBody = document.getElementById('matrix-body');
+
+      OPTIONS.forEach((opt) => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="card-top">
+            <div>
+              <span class="badge">${opt.badge}</span>
+              <h2 class="card-title">${opt.name}</h2>
+              <p class="card-desc">${opt.desc}</p>
+            </div>
+          </div>
+
+          <div class="scale-strip">
+            ${[16, 24, 40, 64]
+              .map(
+                (sz) => `
+                  <div class="scale-item">
+                    <div class="scale-box">${renderSvg(opt.svg, sz)}</div>
+                    <span class="scale-label">${sz}px${sz === 16 ? ' · tab' : sz === 24 ? ' · nav' : ''}</span>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+
+          <div class="surface-strip">
+            <div class="swatch swatch-paper">
+              <span class="lockup wordmark">${renderSvg(opt.svg, 22)}<span>NexERP</span></span>
+              <span class="swatch-tag">#F8F7F4 Paper</span>
+            </div>
+            <div class="swatch swatch-ink">
+              <span class="lockup wordmark">${renderSvg(opt.svg, 22)}<span>NexERP</span></span>
+              <span class="swatch-tag">#111315 Ink</span>
+            </div>
+            <div class="swatch swatch-pine">
+              <span class="lockup wordmark">${renderSvg(opt.svg, 22)}<span>NexERP</span></span>
+              <span class="swatch-tag">#0F4C3A Pine</span>
+            </div>
+          </div>
+
+          <div class="card-foot">
+            <span class="trait">Personality: <strong>${opt.trait}</strong></span>
+            <span class="mono" style="font-size: 10px; color: #0f4c3a;">${opt.clarity}</span>
+          </div>
+        `;
+        cardsRoot.appendChild(card);
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td class="mono" style="font-weight: 600; color: #111315;">${opt.id} — ${opt.name}</td>
+          <td style="color: #4b5056;">${opt.desc}</td>
+          <td class="mono" style="font-size: 11px; color: #0f4c3a; white-space: nowrap;">${opt.clarity}</td>
+          <td style="font-weight: 500; white-space: nowrap;">${opt.trait}</td>
+        `;
+        matrixBody.appendChild(row);
+      });
+    </script>
+  </body>
+</html>

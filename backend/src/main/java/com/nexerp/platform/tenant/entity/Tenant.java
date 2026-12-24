@@ -40,6 +40,9 @@ public class Tenant {
     @Column(nullable = false, length = 20)
     private Status status = Status.ACTIVE;
 
+    @Column(nullable = false, length = 3)
+    private String currency = "USD";
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -84,6 +87,14 @@ public class Tenant {
 
     public void setStatus(Status status) {
         this.status = status;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
 
     public OffsetDateTime getCreatedAt() {

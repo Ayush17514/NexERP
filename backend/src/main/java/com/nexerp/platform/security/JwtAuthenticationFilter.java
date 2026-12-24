@@ -64,7 +64,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private void authenticateToken(String token, HttpServletRequest request) {
         JwtService.JwtClaims claims = jwtService.parseAndValidate(token);
 
-        Optional<User> userOpt = userRepository.findByTenant_IdAndId(
+        Optional<User> userOpt = userRepository.findByTenantIdAndIdWithTenant(
             claims.tenantId(),
             claims.userId()
         );

@@ -18,7 +18,9 @@ public enum DefaultRoleType {
             "inventory.view", "inventory.create", "inventory.update", "inventory.delete",
             "warehouses.view", "warehouses.create", "warehouses.update", "warehouses.delete",
             "sales.view", "sales.create", "sales.update", "sales.cancel", "sales.approve",
-            "invoices.view", "invoices.create", "invoices.void"
+            "invoices.view", "invoices.create", "invoices.void",
+            "procurement.view", "procurement.create", "procurement.update",
+            "procurement.approve", "procurement.receive", "procurement.cancel"
         )
     ),
     MANAGER(

@@ -1,0 +1,166 @@
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import {
+  Boxes,
+  ClipboardList,
+  FileText,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  ShoppingCart,
+  Users,
+  Warehouse,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { BrandMark } from './BrandMark';
+
+const navItems = [
+  { to: '/app', label: 'Dashboard', icon: LayoutDashboard, perm: null },
+  { to: '/app/inventory', label: 'Inventory', icon: Boxes, perm: 'inventory.view' },
+  { to: '/app/warehouses', label: 'Warehouses', icon: Warehouse, perm: 'warehouses.view' },
+  { to: '/app/procurement', label: 'Procurement', icon: ClipboardList, perm: 'procurement.view' },
+  { to: '/app/sales', label: 'Sales Orders', icon: ShoppingCart, perm: 'sales.view' },
+  { to: '/app/invoices', label: 'Invoices', icon: FileText, perm: 'invoices.view' },
+  { to: '/app/users', label: 'Users', icon: Users, perm: 'users.view' },
+  { to: '/app/roles', label: 'Roles & RBAC', icon: ShieldCheck, perm: 'roles.view' },
+  { to: '/app/audit-logs', label: 'Audit Logs', icon: History, perm: 'audit.view' },
+];
+
+export function Layout() {
+  const { user, tenantName, logout, hasPermission } = useAuth();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const visibleItems = navItems.filter((item) => !item.perm || hasPermission(item.perm));
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#111315] text-[#F8F7F4]">
+      {/* Brand header */}
+      <div className="flex items-center justify-between border-b border-[#272A2E] px-5 py-5">
+        <Link to="/app" className="flex items-center gap-2.5 focus:outline-none">
+          <BrandMark size={24} />
+          <div className="min-w-0">
+            <div className="text-[15.5px] font-semibold leading-none tracking-[-0.02em] text-white">
+              NexERP
+            </div>
+            <div className="mt-1 truncate font-mono text-[10.5px] text-[#8E9399]">
+              {tenantName || user?.tenantSlug || 'Workspace'}
+            </div>
+          </div>
+        </Link>
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onClick={() => setSidebarOpen(false)}
+          className="rounded p-1 text-[#8E9399] hover:text-white lg:hidden"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav aria-label="Workspace navigation" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+        <div className="mb-2 px-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
+          Operations
+        </div>
+        {visibleItems.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/app'}
+            onClick={() => setSidebarOpen(false)}
+            className={({ isActive }) =>
+              `relative flex items-center gap-3 rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors ${
+                isActive
+                  ? 'bg-[#0F4C3A] text-white'
+                  : 'text-[#B5BBC2] hover:bg-[#1C1F23] hover:text-white'
+              }`
+            }
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* User Footer */}
+      <div className="border-t border-[#272A2E] p-4">
+        <div className="mb-3 rounded-md bg-[#181B1F] px-3 py-2.5">
+          <div className="truncate text-[12.5px] font-medium text-white">{user?.email}</div>
+          <div className="mt-0.5 truncate font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#7EC4AC]">
+            {user?.roles.join(' · ') || 'MEMBER'}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-[#2C3036] bg-transparent px-3 py-2 text-[13px] font-medium text-[#C7CCD2] transition-colors hover:border-[#3F444C] hover:bg-[#1C1F23] hover:text-white"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-[#F8F7F4] text-[#111315]">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-[#272A2E] lg:sticky lg:top-0 lg:block lg:h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile drawer overlay */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex w-64 max-w-[80vw] flex-col">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main content area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile header */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E5E2DC] bg-[#F8F7F4]/95 px-4 backdrop-blur lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              onClick={() => setSidebarOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D4D0C7] bg-white text-[#111315]"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <BrandMark size={20} />
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111315]">
+              NexERP
+            </span>
+          </div>
+          <span className="max-w-[40vw] truncate font-mono text-[11px] text-[#6B7076]">
+            {tenantName || user?.tenantSlug || 'workspace'}
+          </span>
+        </header>
+
+        <main className="flex-1 overflow-auto p-5 sm:p-8 lg:p-10">
+          <div className="mx-auto max-w-6xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
