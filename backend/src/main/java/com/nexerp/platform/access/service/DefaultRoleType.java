@@ -20,7 +20,11 @@ public enum DefaultRoleType {
             "sales.view", "sales.create", "sales.update", "sales.cancel", "sales.approve",
             "invoices.view", "invoices.create", "invoices.void",
             "procurement.view", "procurement.create", "procurement.update",
-            "procurement.approve", "procurement.receive", "procurement.cancel"
+            "procurement.approve", "procurement.receive", "procurement.cancel",
+            "accounting.view", "accounting.create", "accounting.post",
+            "crm.view", "crm.manage",
+            "hr.view", "hr.manage",
+            "automation.view", "automation.manage"
         )
     ),
     MANAGER(

@@ -8,7 +8,9 @@ import com.nexerp.platform.access.service.DefaultRoleProvisioningService;
 import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
+import com.nexerp.platform.module.service.ModuleSubscriptionService;
 import com.nexerp.platform.security.AuthenticatedUser;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.nexerp.platform.security.JwtService;
 import com.nexerp.platform.tenant.dto.TenantRegistrationRequest;
 import com.nexerp.platform.tenant.dto.TenantResponse;
@@ -34,6 +36,28 @@ public class TenantRegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditService auditService;
+    private final ModuleSubscriptionService moduleSubscriptionService;
+
+    @Autowired
+    public TenantRegistrationService(
+        TenantRepository tenantRepository,
+        UserRepository userRepository,
+        UserRoleRepository userRoleRepository,
+        DefaultRoleProvisioningService defaultRoleProvisioningService,
+        PasswordEncoder passwordEncoder,
+        JwtService jwtService,
+        AuditService auditService,
+        ModuleSubscriptionService moduleSubscriptionService
+    ) {
+        this.tenantRepository = tenantRepository;
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.defaultRoleProvisioningService = defaultRoleProvisioningService;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.auditService = auditService;
+        this.moduleSubscriptionService = moduleSubscriptionService;
+    }
 
     public TenantRegistrationService(
         TenantRepository tenantRepository,
@@ -44,13 +68,8 @@ public class TenantRegistrationService {
         JwtService jwtService,
         AuditService auditService
     ) {
-        this.tenantRepository = tenantRepository;
-        this.userRepository = userRepository;
-        this.userRoleRepository = userRoleRepository;
-        this.defaultRoleProvisioningService = defaultRoleProvisioningService;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
-        this.auditService = auditService;
+        this(tenantRepository, userRepository, userRoleRepository, defaultRoleProvisioningService,
+            passwordEncoder, jwtService, auditService, null);
     }
 
     @Transactional
@@ -65,14 +84,21 @@ public class TenantRegistrationService {
         }
 
         // 1. Create tenant organization
-        Tenant tenant = tenantRepository.save(
-            new Tenant(request.organizationName().trim(), normalizedSlug)
-        );
+        Tenant newTenant = new Tenant(request.organizationName().trim(), normalizedSlug);
+        if (request.currency() != null && !request.currency().isBlank()) {
+            newTenant.setCurrency(request.currency().trim().toUpperCase(Locale.ROOT));
+        }
+        Tenant tenant = tenantRepository.save(newTenant);
 
         // 2. Provision default system roles (OWNER, ADMIN, MANAGER, EMPLOYEE)
         Map<DefaultRoleType, Role> defaultRoles =
             defaultRoleProvisioningService.provisionDefaultRoles(tenant);
         Role ownerRole = defaultRoles.get(DefaultRoleType.OWNER);
+
+        // 2b. Provision selected ERP modules (defaults to all if omitted)
+        List<String> activeModules = moduleSubscriptionService != null
+            ? moduleSubscriptionService.provisionModules(tenant, request.selectedModules())
+            : List.of("PLATFORM");
 
         // 3. Create initial OWNER user with BCrypt password hash
         String passwordHash = passwordEncoder.encode(request.ownerPassword());
@@ -116,7 +142,8 @@ public class TenantRegistrationService {
             tenant.getSlug(),
             owner.getEmail(),
             roles,
-            permissions
+            permissions,
+            activeModules
         );
         String accessToken = jwtService.generateToken(principal);
 

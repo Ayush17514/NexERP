@@ -1,36 +1,46 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  Blocks,
   Boxes,
   ClipboardList,
   FileText,
   History,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
   ShoppingCart,
+  Target,
+  UserCheck,
   Users,
   Warehouse,
+  Workflow,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BrandMark } from './BrandMark';
 
 const navItems = [
-  { to: '/app', label: 'Dashboard', icon: LayoutDashboard, perm: null },
-  { to: '/app/inventory', label: 'Inventory', icon: Boxes, perm: 'inventory.view' },
-  { to: '/app/warehouses', label: 'Warehouses', icon: Warehouse, perm: 'warehouses.view' },
-  { to: '/app/procurement', label: 'Procurement', icon: ClipboardList, perm: 'procurement.view' },
-  { to: '/app/sales', label: 'Sales Orders', icon: ShoppingCart, perm: 'sales.view' },
-  { to: '/app/invoices', label: 'Invoices', icon: FileText, perm: 'invoices.view' },
-  { to: '/app/users', label: 'Users', icon: Users, perm: 'users.view' },
-  { to: '/app/roles', label: 'Roles & RBAC', icon: ShieldCheck, perm: 'roles.view' },
-  { to: '/app/audit-logs', label: 'Audit Logs', icon: History, perm: 'audit.view' },
+  { to: '/app', label: 'Dashboard', icon: LayoutDashboard, perm: null, mod: 'PLATFORM' },
+  { to: '/app/inventory', label: 'Inventory', icon: Boxes, perm: 'inventory.view', mod: 'INVENTORY' },
+  { to: '/app/warehouses', label: 'Warehouses', icon: Warehouse, perm: 'warehouses.view', mod: 'WAREHOUSES' },
+  { to: '/app/procurement', label: 'Procurement', icon: ClipboardList, perm: 'procurement.view', mod: 'PROCUREMENT' },
+  { to: '/app/sales', label: 'Sales Orders', icon: ShoppingCart, perm: 'sales.view', mod: 'SALES' },
+  { to: '/app/invoices', label: 'Invoices', icon: FileText, perm: 'invoices.view', mod: 'INVOICING' },
+  { to: '/app/accounting', label: 'Accounting', icon: Landmark, perm: 'accounting.view', mod: 'ACCOUNTING' },
+  { to: '/app/crm', label: 'CRM Pipeline', icon: Target, perm: 'crm.view', mod: 'CRM' },
+  { to: '/app/hr', label: 'HR & People', icon: UserCheck, perm: 'hr.view', mod: 'HR' },
+  { to: '/app/automation', label: 'Automation', icon: Workflow, perm: 'automation.view', mod: 'PLATFORM' },
+  { to: '/app/users', label: 'Users', icon: Users, perm: 'users.view', mod: 'PLATFORM' },
+  { to: '/app/roles', label: 'Roles & RBAC', icon: ShieldCheck, perm: 'roles.view', mod: 'PLATFORM' },
+  { to: '/app/audit-logs', label: 'Audit Logs', icon: History, perm: 'audit.view', mod: 'AUDIT' },
+  { to: '/app/modules', label: 'Modules & Billing', icon: Blocks, perm: null, mod: 'PLATFORM' },
 ];
 
 export function Layout() {
-  const { user, tenantName, logout, hasPermission } = useAuth();
+  const { user, tenantName, logout, hasPermission, hasModule } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -39,7 +49,9 @@ export function Layout() {
     navigate('/login');
   };
 
-  const visibleItems = navItems.filter((item) => !item.perm || hasPermission(item.perm));
+  const visibleItems = navItems.filter(
+    (item) => (!item.perm || hasPermission(item.perm)) && hasModule(item.mod)
+  );
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#111315] text-[#F8F7F4]">

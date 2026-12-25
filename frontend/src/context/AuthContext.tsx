@@ -22,9 +22,13 @@ interface AuthContextValue {
     ownerLastName: string;
     ownerEmail: string;
     ownerPassword: string;
+    selectedModules?: string[];
+    currency?: string;
   }) => Promise<void>;
   logout: () => void;
+  refreshMe: () => Promise<void>;
   hasPermission: (code: string) => boolean;
+  hasModule: (code: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -77,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       body: JSON.stringify({ tenantSlug, email, password }),
     });
     applyAuth(res);
+    await refreshMe();
   };
 
   const register = async (payload: {
@@ -86,12 +91,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ownerLastName: string;
     ownerEmail: string;
     ownerPassword: string;
+    selectedModules?: string[];
+    currency?: string;
   }) => {
     const res = await apiRequest<AuthResponse & { refreshToken?: string | null }>('/api/v1/tenants/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     applyAuth(res);
+    await refreshMe();
+  };
+
+  const refreshMe = async () => {
+    const me = await apiRequest<AuthenticatedUser>('/api/v1/auth/me');
+    setUser(me);
   };
 
   const logout = () => {
@@ -112,8 +125,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return user?.permissions.includes(code) ?? false;
   };
 
+  const hasModule = (code: string) => {
+    if (code === 'PLATFORM') return true;
+    if (!user?.activeModules) return false; // fail-closed until live entitlements load
+    return user.activeModules.includes(code);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, tenantName, loading, login, register, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, tenantName, loading, login, register, logout, refreshMe, hasPermission, hasModule }}>
       {children}
     </AuthContext.Provider>
   );

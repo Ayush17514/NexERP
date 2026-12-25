@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+
 public record TenantRegistrationRequest(
     @NotBlank(message = "Organization name is required")
     @Size(max = 150, message = "Organization name must not exceed 150 characters")
@@ -32,6 +34,37 @@ public record TenantRegistrationRequest(
 
     @NotBlank(message = "Owner password is required")
     @Size(min = 8, max = 128, message = "Password must be between 8 and 128 characters")
-    String ownerPassword
+    @Pattern(
+        regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).+$",
+        message = "Password must include uppercase, lowercase, a number, and a special character"
+    )
+    String ownerPassword,
+
+    List<String> selectedModules,
+
+    @Pattern(regexp = "^(USD|INR|EUR|GBP)$", message = "Currency must be USD, INR, EUR, or GBP")
+    String currency
 ) {
+    public TenantRegistrationRequest(
+        String organizationName,
+        String organizationSlug,
+        String ownerFirstName,
+        String ownerLastName,
+        String ownerEmail,
+        String ownerPassword
+    ) {
+        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword, null, "USD");
+    }
+
+    public TenantRegistrationRequest(
+        String organizationName,
+        String organizationSlug,
+        String ownerFirstName,
+        String ownerLastName,
+        String ownerEmail,
+        String ownerPassword,
+        List<String> selectedModules
+    ) {
+        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword, selectedModules, "USD");
+    }
 }

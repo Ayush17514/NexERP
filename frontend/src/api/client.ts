@@ -106,6 +106,12 @@ export async function apiRequest<T>(
     } catch {
       // ignore JSON parse errors
     }
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('Retry-After');
+      message = retryAfter
+        ? `Too many attempts. Please wait ${retryAfter}s and try again.`
+        : 'Too many attempts. Please wait a minute and try again.';
+    }
     if (response.status === 401 && !path.startsWith('/api/v1/auth/login')) {
       clearStoredSession();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));

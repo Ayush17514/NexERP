@@ -71,6 +71,7 @@ export function LoginPage() {
               </p>
             </div>
 
+            {(import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true') && (
             <div className="mt-8 border-t border-[#272A2E] pt-5">
               <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#7EC4AC]">
                 <KeyRound className="h-3.5 w-3.5" />
@@ -88,6 +89,7 @@ export function LoginPage() {
                 <ArrowRight className="h-3.5 w-3.5 text-[#7EC4AC]" />
               </button>
             </div>
+            )}
           </div>
 
           {/* Right form column */}
@@ -135,9 +137,17 @@ export function LoginPage() {
               </div>
 
               <div>
-                <label className="block text-[12.5px] font-medium text-[#373B40]">
-                  Password
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-[12.5px] font-medium text-[#373B40]">
+                    Password
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-[12px] font-medium text-[#0F4C3A] underline-offset-4 hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <input
                   type="password"
                   required

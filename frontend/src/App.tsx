@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { ModuleGuard } from './components/ModuleGuard';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -14,7 +15,14 @@ import { WarehousesPage } from './pages/WarehousesPage';
 import { ProcurementPage } from './pages/ProcurementPage';
 import { SalesOrdersPage } from './pages/SalesOrdersPage';
 import { InvoicesPage } from './pages/InvoicesPage';
+import { AccountingPage } from './pages/AccountingPage';
+import { CrmPage } from './pages/CrmPage';
+import { HrPage } from './pages/HrPage';
+import { AutomationPage } from './pages/AutomationPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { ModulesPage } from './pages/ModulesPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -39,16 +47,23 @@ export function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/app" element={<ProtectedRoutes />}>
                 <Route index element={<DashboardPage />} />
-                <Route path="inventory" element={<InventoryPage />} />
-                <Route path="warehouses" element={<WarehousesPage />} />
-                <Route path="procurement" element={<ProcurementPage />} />
-                <Route path="sales" element={<SalesOrdersPage />} />
-                <Route path="invoices" element={<InvoicesPage />} />
+                <Route path="inventory" element={<ModuleGuard moduleCode="INVENTORY" moduleName="Inventory"><InventoryPage /></ModuleGuard>} />
+                <Route path="warehouses" element={<ModuleGuard moduleCode="WAREHOUSES" moduleName="Multi-Warehouse"><WarehousesPage /></ModuleGuard>} />
+                <Route path="procurement" element={<ModuleGuard moduleCode="PROCUREMENT" moduleName="Procurement & GRN"><ProcurementPage /></ModuleGuard>} />
+                <Route path="sales" element={<ModuleGuard moduleCode="SALES" moduleName="Sales & Orders"><SalesOrdersPage /></ModuleGuard>} />
+                <Route path="invoices" element={<ModuleGuard moduleCode="INVOICING" moduleName="Invoicing & Billing"><InvoicesPage /></ModuleGuard>} />
+                <Route path="accounting" element={<ModuleGuard moduleCode="ACCOUNTING" moduleName="Accounting & GL"><AccountingPage /></ModuleGuard>} />
+                <Route path="crm" element={<ModuleGuard moduleCode="CRM" moduleName="CRM & Pipeline"><CrmPage /></ModuleGuard>} />
+                <Route path="hr" element={<ModuleGuard moduleCode="HR" moduleName="HR & Attendance"><HrPage /></ModuleGuard>} />
+                <Route path="automation" element={<AutomationPage />} />
                 <Route path="users" element={<UsersPage />} />
                 <Route path="roles" element={<RolesPage />} />
-                <Route path="audit-logs" element={<AuditLogsPage />} />
+                <Route path="audit-logs" element={<ModuleGuard moduleCode="AUDIT" moduleName="Audit & Compliance"><AuditLogsPage /></ModuleGuard>} />
+                <Route path="modules" element={<ModulesPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

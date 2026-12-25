@@ -1,9 +1,11 @@
 package com.nexerp.sales.invoice.service;
 
+import com.nexerp.accounting.service.AccountingService;
 import com.nexerp.common.exception.BadRequestException;
 import com.nexerp.common.exception.ConflictException;
 import com.nexerp.common.exception.ResourceNotFoundException;
 import com.nexerp.common.sequence.DocumentSequenceService;
+import com.nexerp.platform.automation.service.WorkflowEngineService;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.nexerp.inventory.stock.entity.StockBalance;
 import com.nexerp.inventory.stock.entity.StockMovement;
@@ -40,6 +42,8 @@ public class InvoiceService {
     private final StockMovementRepository stockMovementRepository;
     private final AuditService auditService;
     private final DocumentSequenceService sequenceService;
+    private final AccountingService accountingService;
+    private final WorkflowEngineService workflowEngineService;
 
     @Autowired
     public InvoiceService(
@@ -50,7 +54,9 @@ public class InvoiceService {
         StockBalanceRepository stockBalanceRepository,
         StockMovementRepository stockMovementRepository,
         AuditService auditService,
-        DocumentSequenceService sequenceService
+        DocumentSequenceService sequenceService,
+        AccountingService accountingService,
+        WorkflowEngineService workflowEngineService
     ) {
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
@@ -60,6 +66,22 @@ public class InvoiceService {
         this.stockMovementRepository = stockMovementRepository;
         this.auditService = auditService;
         this.sequenceService = sequenceService;
+        this.accountingService = accountingService;
+        this.workflowEngineService = workflowEngineService;
+    }
+
+    public InvoiceService(
+        InvoiceRepository invoiceRepository,
+        PaymentRepository paymentRepository,
+        SalesOrderRepository orderRepository,
+        SalesOrderItemRepository itemRepository,
+        StockBalanceRepository stockBalanceRepository,
+        StockMovementRepository stockMovementRepository,
+        AuditService auditService,
+        DocumentSequenceService sequenceService
+    ) {
+        this(invoiceRepository, paymentRepository, orderRepository, itemRepository,
+            stockBalanceRepository, stockMovementRepository, auditService, sequenceService, null, null);
     }
 
     public InvoiceService(
@@ -175,6 +197,17 @@ public class InvoiceService {
         auditService.record(order.getTenant(), actorUserId, "INVOICE_GENERATED", "INVOICE",
             invoice.getId().toString(), "Generated invoice " + invoice.getInvoiceNumber() + " for " + order.getOrderNumber(), ipAddress);
 
+        if (accountingService != null) {
+            accountingService.tryAutoPostInvoice(order.getTenant(), actorUserId, invoice);
+        }
+        if (workflowEngineService != null) {
+            workflowEngineService.evaluate(
+                tenantId,
+                "invoice.issued",
+                "{\"invoiceNumber\":\"" + invoice.getInvoiceNumber() + "\",\"total\":" + invoice.getTotalAmount() + "}"
+            );
+        }
+
         return InvoiceResponse.from(invoice, List.of());
     }
 
@@ -224,6 +257,18 @@ public class InvoiceService {
                 + " (status=" + invoice.getStatus() + ")",
             ipAddress);
 
+        if (accountingService != null) {
+            accountingService.tryAutoPostPayment(invoice.getTenant(), actorUserId, invoice, request.amount(), payment.getId().toString());
+        }
+        if (workflowEngineService != null) {
+            String event = invoice.getStatus() == Invoice.Status.PAID ? "invoice.paid" : "invoice.partially_paid";
+            workflowEngineService.evaluate(
+                tenantId,
+                event,
+                "{\"invoiceNumber\":\"" + invoice.getInvoiceNumber() + "\",\"amount\":" + request.amount() + "}"
+            );
+        }
+
         List<Payment> payments = paymentRepository.findAllByTenant_IdAndInvoice_IdOrderByPaidAtDesc(tenantId, invoiceId);
         return InvoiceResponse.from(invoice, payments);
     }
@@ -258,58 +303,7 @@ public class InvoiceService {
         List<SalesOrderItem> items = itemRepository.findAllByTenant_IdAndSalesOrder_Id(
             tenantId, invoice.getSalesOrder().getId()
         );
-        String currency = invoice.getTenant().getCurrency() != null ? invoice.getTenant().getCurrency() : "USD";
-        StringBuilder rows = new StringBuilder();
-        for (SalesOrderItem item : items) {
-            rows.append("<tr><td>").append(escape(item.getProduct().getSku()))
-                .append("</td><td>").append(escape(item.getProduct().getName()))
-                .append("</td><td style='text-align:right'>").append(item.getQuantity())
-                .append("</td><td style='text-align:right'>").append(currency).append(" ").append(item.getUnitPrice())
-                .append("</td><td style='text-align:right'>").append(currency).append(" ").append(item.getLineTotal())
-                .append("</td></tr>");
-        }
-        return """
-            <!doctype html><html><head><meta charset='utf-8'><title>Invoice %s</title>
-            <style>body{font-family:system-ui,sans-serif;max-width:800px;margin:40px auto;color:#0f172a}
-            table{width:100%%;border-collapse:collapse;margin-top:24px}th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left}
-            .totals{margin-top:24px;width:320px;margin-left:auto}.totals div{display:flex;justify-content:space-between;padding:4px 0}
-            @media print{.no-print{display:none}}</style></head><body>
-            <div style='display:flex;justify-content:space-between;align-items:start'>
-              <div><h1 style='margin:0'>%s</h1><p style='color:#64748b'>Invoice %s</p></div>
-              <button class='no-print' onclick='window.print()' style='padding:8px 14px;background:#4f46e5;color:#fff;border:0;border-radius:6px;cursor:pointer'>Print / Save PDF</button>
-            </div>
-            <p><strong>Bill To:</strong> %s<br><strong>Order:</strong> %s<br><strong>Status:</strong> %s<br><strong>Due Date:</strong> %s</p>
-            <table><thead><tr><th>SKU</th><th>Item</th><th style='text-align:right'>Qty</th><th style='text-align:right'>Unit Price</th><th style='text-align:right'>Total</th></tr></thead>
-            <tbody>%s</tbody></table>
-            <div class='totals'>
-              <div><span>Subtotal</span><span>%s %s</span></div>
-              <div><span>Discount</span><span>- %s %s</span></div>
-              <div><span>Tax (%s%%)</span><span>%s %s</span></div>
-              <div style='font-weight:700;border-top:2px solid #0f172a;padding-top:8px'><span>Total</span><span>%s %s</span></div>
-              <div><span>Amount Paid</span><span>%s %s</span></div>
-              <div style='font-weight:700'><span>Balance Due</span><span>%s %s</span></div>
-            </div></body></html>
-            """.formatted(
-                escape(invoice.getInvoiceNumber()),
-                escape(invoice.getTenant().getName()),
-                escape(invoice.getInvoiceNumber()),
-                escape(invoice.getCustomer().getName()),
-                escape(invoice.getSalesOrder().getOrderNumber()),
-                invoice.getStatus(),
-                invoice.getDueDate(),
-                rows,
-                currency, invoice.getSubtotalAmount(),
-                currency, invoice.getDiscountAmount(),
-                invoice.getTaxRate(), currency, invoice.getTaxAmount(),
-                currency, invoice.getTotalAmount(),
-                currency, invoice.getAmountPaid(),
-                currency, invoice.getBalanceDue()
-            );
-    }
-
-    private static String escape(String s) {
-        if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return InvoiceHtmlRenderer.render(invoice, items);
     }
 
     private Invoice requireInvoice(UUID tenantId, UUID invoiceId) {

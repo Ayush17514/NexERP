@@ -2,6 +2,8 @@ package com.nexerp.platform.security;
 
 import com.nexerp.common.exception.UnauthorizedException;
 import com.nexerp.platform.access.repository.UserRoleRepository;
+import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
+import com.nexerp.platform.module.repository.TenantModuleRepository;
 import com.nexerp.platform.tenant.entity.Tenant;
 import com.nexerp.platform.user.entity.User;
 import com.nexerp.platform.user.repository.UserRepository;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,15 +31,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
+    private final TenantModuleRepository tenantModuleRepository;
+    private final TenantSubscriptionRepository tenantSubscriptionRepository;
 
     public JwtAuthenticationFilter(
         JwtService jwtService,
         UserRepository userRepository,
-        UserRoleRepository userRoleRepository
+        UserRoleRepository userRoleRepository,
+        TenantModuleRepository tenantModuleRepository,
+        TenantSubscriptionRepository tenantSubscriptionRepository
     ) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
+        this.tenantModuleRepository = tenantModuleRepository;
+        this.tenantSubscriptionRepository = tenantSubscriptionRepository;
     }
 
     @Override
@@ -91,6 +100,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             claims.tenantId(),
             claims.userId()
         );
+        // Fail-closed live entitlement check: canceled, past-due, or expired-trial tenants retain only PLATFORM
+        boolean entitled = tenantSubscriptionRepository.findByTenant_Id(tenant.getId())
+            .map(sub -> sub.isEntitled(OffsetDateTime.now()))
+            .orElse(true); // Tenants created before V9 before backfill are allowed until V9 runs
+        List<String> activeModules = entitled
+            ? tenantModuleRepository.findActiveModuleCodes(tenant.getId())
+            : List.of("PLATFORM");
 
         AuthenticatedUser principal = new AuthenticatedUser(
             user.getId(),
@@ -98,7 +114,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             tenant.getSlug(),
             user.getEmail(),
             roles,
-            permissions
+            permissions,
+            activeModules,
+            tenant.getCurrency()
         );
 
         UsernamePasswordAuthenticationToken authentication =

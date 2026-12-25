@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${NEXERP_DB_URL}
+    username: ${NEXERP_DB_USERNAME}
+    password: ${NEXERP_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+nexerp:
+  security:
+    jwt:
+      secret: ${NEXERP_JWT_SECRET}
+      issuer: nexerp
+      expiration-seconds: ${NEXERP_JWT_EXPIRATION_SECONDS:3600}
+  cors:
+    allowed-origins: ${NEXERP_CORS_ALLOWED_ORIGINS}
+  billing:
+    webhook-secret: ${NEXERP_BILLING_WEBHOOK_SECRET}

@@ -10,6 +10,7 @@ public record TenantResponse(
     String name,
     String slug,
     Tenant.Status status,
+    String currency,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt
 ) {
@@ -19,6 +20,7 @@ public record TenantResponse(
             tenant.getName(),
             tenant.getSlug(),
             tenant.getStatus(),
+            tenant.getCurrency(),
             tenant.getCreatedAt(),
             tenant.getUpdatedAt()
         );

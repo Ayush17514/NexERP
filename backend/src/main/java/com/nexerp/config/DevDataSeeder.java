@@ -1,5 +1,12 @@
 package com.nexerp.config;
 
+import com.nexerp.accounting.dto.AccountingDtos.*;
+import com.nexerp.accounting.entity.GlAccount;
+import com.nexerp.accounting.service.AccountingService;
+import com.nexerp.crm.entity.CrmLead;
+import com.nexerp.crm.service.CrmService;
+import com.nexerp.hr.entity.HrLeaveRequest;
+import com.nexerp.hr.service.HrService;
 import com.nexerp.inventory.catalog.dto.CreateProductRequest;
 import com.nexerp.inventory.catalog.dto.ProductCategoryRequest;
 import com.nexerp.inventory.catalog.dto.ProductCategoryResponse;
@@ -64,6 +71,9 @@ public class DevDataSeeder implements ApplicationRunner {
     private final CustomerService customerService;
     private final SalesOrderService salesOrderService;
     private final InvoiceService invoiceService;
+    private final AccountingService accountingService;
+    private final CrmService crmService;
+    private final HrService hrService;
 
     public DevDataSeeder(
         TenantRepository tenantRepository,
@@ -76,7 +86,10 @@ public class DevDataSeeder implements ApplicationRunner {
         StockService stockService,
         CustomerService customerService,
         SalesOrderService salesOrderService,
-        InvoiceService invoiceService
+        InvoiceService invoiceService,
+        AccountingService accountingService,
+        CrmService crmService,
+        HrService hrService
     ) {
         this.tenantRepository = tenantRepository;
         this.tenantRegistrationService = tenantRegistrationService;
@@ -89,12 +102,18 @@ public class DevDataSeeder implements ApplicationRunner {
         this.customerService = customerService;
         this.salesOrderService = salesOrderService;
         this.invoiceService = invoiceService;
+        this.accountingService = accountingService;
+        this.crmService = crmService;
+        this.hrService = hrService;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        if (tenantRepository.existsBySlug(DEMO_SLUG)) {
-            log.info("Demo tenant '{}' already exists — skipping dev seed data.", DEMO_SLUG);
+        var existingTenant = tenantRepository.findBySlug(DEMO_SLUG);
+        if (existingTenant.isPresent()) {
+            UUID tId = existingTenant.get().getId();
+            seedWave2ModulesIfEmpty(tId, null);
+            log.info("Demo tenant '{}' already exists — verified Accounting/CRM/HR seed data.", DEMO_SLUG);
             return;
         }
 
@@ -223,7 +242,97 @@ public class DevDataSeeder implements ApplicationRunner {
             new CreateSalesOrderRequest(apexSolutions.id(), whDel.id(), BigDecimal.ZERO, BigDecimal.ZERO, "Upcoming laptop order",
                 List.of(new CreateSalesOrderRequest.OrderItemRequest(laptop.id(), new BigDecimal("2"), null))), SEED_IP);
 
+        seedWave2ModulesIfEmpty(tenantId, ownerId);
+
         log.info("Demo seed complete! Login with slug='{}', email='owner@acme.local', password='{}'.", DEMO_SLUG, DEMO_PASSWORD);
+    }
+
+    private void seedWave2ModulesIfEmpty(UUID tenantId, UUID ownerId) {
+        // Seed Accounting CoA + sample balanced journals if empty
+        if (accountingService.listAccounts(tenantId).isEmpty()) {
+            List<AccountResponse> coa = accountingService.seedDefaultAccounts(tenantId, ownerId, SEED_IP);
+            UUID cashId = findAccountId(coa, "1000");
+            UUID arId = findAccountId(coa, "1200");
+            UUID equityId = findAccountId(coa, "3000");
+            UUID revId = findAccountId(coa, "4000");
+            UUID opexId = findAccountId(coa, "5100");
+            if (cashId != null && equityId != null) {
+                accountingService.createAndPostJournalEntry(tenantId, ownerId, new CreateJournalRequest(
+                    LocalDate.now().minusDays(20), "Initial owner capital injection", "OPENING", "CAP-01",
+                    List.of(
+                        new JournalLineRequest(cashId, new BigDecimal("50000.00"), BigDecimal.ZERO, "Opening cash"),
+                        new JournalLineRequest(equityId, BigDecimal.ZERO, new BigDecimal("50000.00"), "Owner equity")
+                    )
+                ), SEED_IP);
+            }
+            if (arId != null && revId != null) {
+                accountingService.createAndPostJournalEntry(tenantId, ownerId, new CreateJournalRequest(
+                    LocalDate.now().minusDays(7), "Enterprise hardware supply contract", "INVOICE", "INV-SEED-1",
+                    List.of(
+                        new JournalLineRequest(arId, new BigDecimal("18400.00"), BigDecimal.ZERO, "Accounts receivable"),
+                        new JournalLineRequest(revId, BigDecimal.ZERO, new BigDecimal("18400.00"), "Hardware sales")
+                    )
+                ), SEED_IP);
+            }
+            if (opexId != null && cashId != null) {
+                accountingService.createAndPostJournalEntry(tenantId, ownerId, new CreateJournalRequest(
+                    LocalDate.now().minusDays(3), "Monthly warehouse lease & utilities", "EXPENSE", "EXP-01",
+                    List.of(
+                        new JournalLineRequest(opexId, new BigDecimal("4200.00"), BigDecimal.ZERO, "Lease payment"),
+                        new JournalLineRequest(cashId, BigDecimal.ZERO, new BigDecimal("4200.00"), "Bank outflow")
+                    )
+                ), SEED_IP);
+            }
+        }
+
+        // Seed CRM pipeline leads if empty
+        if (crmService.getPipeline(tenantId).totalLeads() == 0) {
+            var l1 = crmService.createLead(tenantId, ownerId, new CrmService.CreateLeadRequest(
+                "Regional Laptop Fleet Upgrade", "Vikram Desai", "Horizon Corp", "vikram@horizon.example", null,
+                new BigDecimal("24500.00"), "Referral", "Q1 rollout across 3 offices"), SEED_IP);
+            crmService.updateStage(tenantId, ownerId, l1.id(), CrmLead.Stage.PROPOSAL, SEED_IP);
+
+            var l2 = crmService.createLead(tenantId, ownerId, new CrmService.CreateLeadRequest(
+                "Warehouse Ergonomic Seating", "Meera Kulkarni", "Studio North", "meera@studionorth.example", null,
+                new BigDecimal("9800.00"), "Website", "80 mesh chairs"), SEED_IP);
+            crmService.updateStage(tenantId, ownerId, l2.id(), CrmLead.Stage.QUALIFIED, SEED_IP);
+
+            var l3 = crmService.createLead(tenantId, ownerId, new CrmService.CreateLeadRequest(
+                "Annual Packaging Supply Contract", "Kabir Malhotra", "FastShip India", "kabir@fastship.example", null,
+                new BigDecimal("15200.00"), "Outbound", "Closed multi-quarter deal"), SEED_IP);
+            crmService.updateStage(tenantId, ownerId, l3.id(), CrmLead.Stage.WON, SEED_IP);
+
+            crmService.createLead(tenantId, ownerId, new CrmService.CreateLeadRequest(
+                "4K Monitor Bulk Inquiry", "Neha Joshi", "PixelWorks", "neha@pixelworks.example", null,
+                new BigDecimal("6400.00"), "Inbound", "Awaiting specs confirmation"), SEED_IP);
+        }
+
+        // Seed HR employees & leave requests if empty
+        if (hrService.listEmployees(tenantId).isEmpty()) {
+            var e1 = hrService.createEmployee(tenantId, ownerId, new HrService.CreateEmployeeRequest(
+                "EMP-001", "Aarav Mehta", "owner@acme.local", "Executive", "Managing Director", LocalDate.now().minusYears(2)), SEED_IP);
+            var e2 = hrService.createEmployee(tenantId, ownerId, new HrService.CreateEmployeeRequest(
+                "EMP-002", "Priya Nair", "admin@acme.local", "Operations", "Head of Operations", LocalDate.now().minusMonths(18)), SEED_IP);
+            var e3 = hrService.createEmployee(tenantId, ownerId, new HrService.CreateEmployeeRequest(
+                "EMP-003", "Rohan Verma", "manager@acme.local", "Supply Chain", "Warehouse Manager", LocalDate.now().minusMonths(10)), SEED_IP);
+            hrService.createEmployee(tenantId, ownerId, new HrService.CreateEmployeeRequest(
+                "EMP-004", "Sneha Patel", "employee@acme.local", "Sales", "Account Executive", LocalDate.now().minusMonths(5)), SEED_IP);
+
+            var lv1 = hrService.createLeave(tenantId, ownerId, new HrService.CreateLeaveRequest(
+                e3.id(), HrLeaveRequest.LeaveType.ANNUAL, LocalDate.now().plusDays(7), LocalDate.now().plusDays(10), "Family trip"), SEED_IP);
+            hrService.reviewLeave(tenantId, ownerId, lv1.id(), true, SEED_IP);
+
+            hrService.createLeave(tenantId, ownerId, new HrService.CreateLeaveRequest(
+                e2.id(), HrLeaveRequest.LeaveType.CASUAL, LocalDate.now().plusDays(14), LocalDate.now().plusDays(15), "Personal errand"), SEED_IP);
+        }
+    }
+
+    private static UUID findAccountId(List<AccountResponse> coa, String code) {
+        return coa.stream()
+            .filter(a -> code.equals(a.code()))
+            .map(AccountResponse::id)
+            .findFirst()
+            .orElse(null);
     }
 
     private void inbound(UUID tenantId, UUID actorId, UUID warehouseId, UUID productId, String qty, String refId, String notes) {

@@ -29,6 +29,28 @@ export interface AuthenticatedUser {
   email: string;
   roles: string[];
   permissions: string[];
+  activeModules?: string[];
+  currency?: string;
+}
+
+export interface ModuleCatalogItem {
+  code: string;
+  name: string;
+  description: string;
+  monthlyPrice: number;
+  core: boolean;
+  requiresModule?: string | null;
+}
+
+export interface TenantModuleItem extends ModuleCatalogItem {
+  enabled: boolean;
+}
+
+export interface TenantSubscriptionSummary {
+  currency: string;
+  estimatedMonthlyTotal: number;
+  activeCount: number;
+  modules: TenantModuleItem[];
 }
 
 export interface UserRecord {

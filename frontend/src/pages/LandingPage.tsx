@@ -1,455 +1,159 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
   Check,
+  ChevronDown,
   Copy,
-  FileCheck2,
-  GitBranch,
-  KeyRound,
-  Lock,
   Menu,
-  PackageCheck,
   ShieldCheck,
+  Lock,
+  History,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BrandMark } from '../components/BrandMark';
-import {
-  BlueprintCornerMarks,
-  HeroAmbientGeometry,
-  OperationalFlowDiagram,
-  RuleDivider,
-  TenantIsolationDiagram,
-} from '../components/Graphics';
 import { formatMoney } from '../utils/currency';
+import {
+  BUSINESS_OUTCOMES,
+  DEMO_SANDBOX_CREDENTIALS,
+  FAQ_ENTRIES,
+  GOVERNANCE_GUARANTEES,
+  HERO_PREVIEW_ROWS,
+  OPERATION_CHAPTERS,
+  SHOWCASE_TABS,
+  type ShowcaseTabId,
+} from './landingContent';
 
-type PreviewTab = 'inventory' | 'purchase_orders' | 'invoices';
-type WarehouseFilter = 'ALL' | 'WH-MUM' | 'WH-DEL';
+const STATUS_BADGE_STYLES: Record<'emerald' | 'amber' | 'slate', string> = {
+  emerald: 'bg-[#E9F3EE] text-[#0F4C3A]',
+  amber: 'bg-[#FBF3E2] text-[#8A5A10]',
+  slate: 'bg-[#F1EFEA] text-[#4B4E52]',
+};
 
-const PREVIEW_TABS: { id: PreviewTab; label: string }[] = [
-  { id: 'inventory', label: 'Inventory' },
-  { id: 'purchase_orders', label: 'Purchase Orders' },
-  { id: 'invoices', label: 'Invoices' },
-];
+const STATUS_DOT_STYLES: Record<'emerald' | 'amber' | 'slate', string> = {
+  emerald: 'bg-[#0F4C3A]',
+  amber: 'bg-[#B7791F]',
+  slate: 'bg-[#6F747A]',
+};
 
-interface InventoryRow {
-  sku: string;
-  name: string;
-  warehouse: 'WH-MUM' | 'WH-DEL';
-  onHand: number;
-  reserved: number;
-  reorder: number;
-  unitCost: number;
-  status: 'Healthy' | 'Low stock' | 'Critical';
-}
+const BAR_FILL_STYLES: Record<'emerald' | 'amber' | 'slate', string> = {
+  emerald: 'bg-[#0F4C3A]',
+  amber: 'bg-[#B7791F]',
+  slate: 'bg-[#5A5F65]',
+};
 
-interface PurchaseOrderRow {
-  number: string;
-  supplier: string;
-  warehouse: 'WH-MUM' | 'WH-DEL';
-  eta: string;
-  amount: number;
-  status: 'Approved' | 'Ready for GRN' | 'Received';
-}
-
-interface InvoiceRow {
-  number: string;
-  customer: string;
-  dueDate: string;
-  total: number;
-  balance: number;
-  status: 'Paid' | 'Partial' | 'Open';
-}
-
-const INVENTORY_ROWS: InventoryRow[] = [
-  {
-    sku: 'SKU-1042',
-    name: 'Ball Bearing 6205-2RS',
-    warehouse: 'WH-MUM',
-    onHand: 640,
-    reserved: 180,
-    reorder: 200,
-    unitCost: 28.5,
-    status: 'Healthy',
-  },
-  {
-    sku: 'SKU-1088',
-    name: 'Hydraulic Hose ½" braided',
-    warehouse: 'WH-MUM',
-    onHand: 112,
-    reserved: 64,
-    reorder: 150,
-    unitCost: 74,
-    status: 'Low stock',
-  },
-  {
-    sku: 'SKU-2105',
-    name: 'SS304 Hex Bolt M12×50',
-    warehouse: 'WH-DEL',
-    onHand: 490,
-    reserved: 90,
-    reorder: 180,
-    unitCost: 4.25,
-    status: 'Healthy',
-  },
-  {
-    sku: 'SKU-3019',
-    name: '24V Solenoid Valve NPT',
-    warehouse: 'WH-DEL',
-    onHand: 34,
-    reserved: 22,
-    reorder: 50,
-    unitCost: 189,
-    status: 'Critical',
-  },
-  {
-    sku: 'SKU-4402',
-    name: 'Corrugated Carton 45×35',
-    warehouse: 'WH-MUM',
-    onHand: 144,
-    reserved: 40,
-    reorder: 160,
-    unitCost: 6.8,
-    status: 'Low stock',
-  },
-];
-
-const PO_ROWS: PurchaseOrderRow[] = [
-  {
-    number: 'PO-2026-0041',
-    supplier: 'Bharat Precision Castings',
-    warehouse: 'WH-MUM',
-    eta: '28 Dec',
-    amount: 28450,
-    status: 'Ready for GRN',
-  },
-  {
-    number: 'PO-2026-0040',
-    supplier: 'Kalyani Fasteners Pvt Ltd',
-    warehouse: 'WH-DEL',
-    eta: '30 Dec',
-    amount: 11240,
-    status: 'Approved',
-  },
-  {
-    number: 'PO-2026-0039',
-    supplier: 'Deccan Fluid Systems',
-    warehouse: 'WH-MUM',
-    eta: '19 Dec',
-    amount: 43680,
-    status: 'Received',
-  },
-  {
-    number: 'PO-2026-0038',
-    supplier: 'Metro Pack & Board Co.',
-    warehouse: 'WH-DEL',
-    eta: '15 Dec',
-    amount: 6420,
-    status: 'Received',
-  },
-];
-
-const INVOICE_ROWS: InvoiceRow[] = [
-  {
-    number: 'INV-2026-0204',
-    customer: 'Apex Auto Components',
-    dueDate: '22 Dec',
-    total: 34220,
-    balance: 0,
-    status: 'Paid',
-  },
-  {
-    number: 'INV-2026-0203',
-    customer: 'Vanguard Engineering Works',
-    dueDate: '04 Jan',
-    total: 19600,
-    balance: 7600,
-    status: 'Partial',
-  },
-  {
-    number: 'INV-2026-0202',
-    customer: 'Narmada Agro Machineries',
-    dueDate: '09 Jan',
-    total: 21850,
-    balance: 21850,
-    status: 'Open',
-  },
-  {
-    number: 'INV-2026-0201',
-    customer: 'Sterling Pump Industries',
-    dueDate: '18 Dec',
-    total: 14580,
-    balance: 0,
-    status: 'Paid',
-  },
-];
-
-interface ModuleSpec {
-  id: string;
-  index: string;
-  name: string;
-  summary: string;
-  headline: string;
-  description: string;
-  capabilities: string[];
-  artifactLabel: string;
-  artifactRows: { k: string; v: string; tag?: string }[];
-}
-
-const MODULES: ModuleSpec[] = [
-  {
-    id: 'core',
-    index: '01',
-    name: 'Tenant Core & RBAC',
-    summary: 'Isolated workspaces and least-privilege roles',
-    headline: 'Every organization runs inside a hard database boundary.',
-    description:
-      'Provision a dedicated tenant workspace with OWNER, ADMIN, MANAGER, and EMPLOYEE roles ready out of the box—or define custom permission sets scoped to exact actions.',
-    capabilities: [
-      'Composite keys prevent cross-organization leaks',
-      'Default role hierarchy with granular permissions',
-      'Team invitations with active/suspended controls',
-      'Per-tenant currency, tax rules & numbering prefixes',
-    ],
-    artifactLabel: 'ROLE PERMISSION MATRIX · TENANT: acme-corp',
-    artifactRows: [
-      { k: 'OWNER', v: 'org.*, rbac.*, inventory.*, sales.*, billing.*', tag: 'System' },
-      { k: 'MANAGER', v: 'po.approve, grn.post, so.approve, inv.issue', tag: 'Default' },
-      { k: 'EMPLOYEE', v: 'inventory.read, so.draft, customer.read', tag: 'Default' },
-      { k: 'AUDITOR', v: 'audit.read, inv.read, stock.ledger.read', tag: 'Custom' },
-    ],
-  },
-  {
-    id: 'inventory',
-    index: '02',
-    name: 'Inventory & Warehouses',
-    summary: 'Real-time available stock across hubs',
-    headline: 'Know what is physically on the shelf versus already promised.',
-    description:
-      'Track on-hand, reserved, and available quantities across multiple warehouses. Stock transfers execute atomically with optimistic locking so concurrent edits never corrupt balances.',
-    capabilities: [
-      'Multi-warehouse stock ledger with bin cost basis',
-      'Available = on-hand minus reserved on every read',
-      'Atomic inter-warehouse transfers with history',
-      'Reorder points that surface low-stock alerts',
-    ],
-    artifactLabel: 'STOCK MOVEMENT LEDGER · WH-MUM → WH-DEL',
-    artifactRows: [
-      { k: 'SKU-1042', v: 'On-hand 640 · Reserved 180 · Avail 460', tag: 'WH-MUM' },
-      { k: 'TRF-2026-019', v: '−80 WH-MUM  /  +80 WH-DEL (Atomic)', tag: 'Posted' },
-      { k: 'SKU-3019', v: 'On-hand 34 · Reorder 50 · Avail 12', tag: 'Reorder' },
-      { k: 'LOCK_VER', v: 'row_version incremented 14 → 15', tag: 'Verified' },
-    ],
-  },
-  {
-    id: 'procurement',
-    index: '03',
-    name: 'Procurement & GRN',
-    summary: 'Supplier POs straight into warehouse stock',
-    headline: 'Receive goods against approved purchase orders—never blind.',
-    description:
-      'Maintain a clean supplier directory, issue sequential purchase orders through manager approval, and post Goods Receipt Notes (GRN) that update warehouse stock in the same transaction.',
-    capabilities: [
-      'Supplier master with terms and contact logs',
-      'Draft → Submit → Approve spend workflow',
-      'Partial and full GRN receiving tied to PO lines',
-      'Atomic stock ledger post on receipt confirmation',
-    ],
-    artifactLabel: 'GOODS RECEIPT NOTE · GRN-2026-0089',
-    artifactRows: [
-      { k: 'Source PO', v: 'PO-2026-0041 · Bharat Precision Castings', tag: 'Approved' },
-      { k: 'Destination', v: 'WH-MUM · Dock B receiving bay', tag: 'Active' },
-      { k: 'Line 01', v: 'SKU-1042 · Ordered 240 · Received 240', tag: 'Complete' },
-      { k: 'Ledger Post', v: '+240 units committed to stock balance', tag: 'Atomic' },
-    ],
-  },
-  {
-    id: 'sales',
-    index: '04',
-    name: 'Sales & Reservations',
-    summary: 'Approval flows that lock inventory automatically',
-    headline: 'Stop overselling the same SKU across two open quotes.',
-    description:
-      'Draft sales orders with line-level tax and discounts. The moment a manager approves an order, NexERP reserves inventory against the assigned warehouse so teams see true availability.',
-    capabilities: [
-      'Taxable & discounted lines with live totals',
-      'Manager approval gates before commitment',
-      'Optimistic-locked reservations prevent double-booking',
-      'Clean release or fulfillment transitions',
-    ],
-    artifactLabel: 'RESERVATION COMMIT · SO-2026-0118',
-    artifactRows: [
-      { k: 'Customer', v: 'Apex Auto Components (Net 15)', tag: 'Approved' },
-      { k: 'SKU-1042', v: '120 units reserved from WH-MUM', tag: 'Locked' },
-      { k: 'Tax Breakdown', v: `Subtotal ${formatMoney(29000)} · Tax ${formatMoney(5220)}`, tag: '18%' },
-      { k: 'Net Total', v: `${formatMoney(34220)} ready for invoicing`, tag: 'Confirmed' },
-    ],
-  },
-  {
-    id: 'invoicing',
-    index: '05',
-    name: 'Invoicing & Payments',
-    summary: 'Sequential bills, partial payments, clean PDFs',
-    headline: 'Turn approved orders into auditable receivables in one click.',
-    description:
-      'Generate gapless sequential invoices directly from sales orders. Record partial or full settlements across bank transfer, UPI, card, or cheque, void unpaid drafts cleanly, and print PDFs.',
-    capabilities: [
-      'One-click conversion from order to invoice',
-      'Partial payment tracking with live balance due',
-      'Void workflow for unpaid invoices',
-      'Print-ready PDF layout with payment history',
-    ],
-    artifactLabel: 'RECEIVABLE LEDGER · INV-2026-0203',
-    artifactRows: [
-      { k: 'Invoice Total', v: `${formatMoney(19600)} · Due 04 Jan 2027`, tag: 'Partial' },
-      { k: 'PMT-0881', v: `${formatMoney(12000)} · Wire Ref #N4910283`, tag: 'Cleared' },
-      { k: 'Open Balance', v: `${formatMoney(7600)} remaining`, tag: 'Due' },
-      { k: 'Sequence Key', v: 'INV-2026-0203 (gapless counter)', tag: 'Locked' },
-    ],
-  },
-  {
-    id: 'audit',
-    index: '06',
-    name: 'Audit Trail & Security',
-    summary: 'Immutable logs and hardened authentication',
-    headline: 'Every state change has an actor, timestamp, and correlation ID.',
-    description:
-      'Every sign-in, role update, stock transfer, GRN, reservation, and invoice void is recorded in a tenant-isolated audit stream for clean compliance reviews.',
-    capabilities: [
-      'BCrypt hashing with 5-attempt account lockout',
-      'Rotating SHA-256 refresh tokens',
-      'Request correlation IDs across API and DB logs',
-      'Filterable per-tenant compliance audit stream',
-    ],
-    artifactLabel: 'AUDIT EVENT STREAM · CORR-8f41c2',
-    artifactRows: [
-      { k: '09:42:11 UTC', v: 'GRN_POSTED · owner@acme.local · GRN-0089', tag: '200 OK' },
-      { k: '09:44:03 UTC', v: 'SO_RESERVED · mgr@acme.local · SO-0118', tag: '200 OK' },
-      { k: '09:46:28 UTC', v: 'TOKEN_ROTATED · sha256:9a4e…c102', tag: 'Auth' },
-      { k: '09:48:15 UTC', v: 'INV_ISSUED · owner@acme.local · INV-0204', tag: '201' },
-    ],
-  },
-];
-
-const WORKFLOW_STEPS = [
-  {
-    step: '01',
-    icon: FileCheck2,
-    code: 'PO-2026-0041',
-    title: 'Supplier PO',
-    detail: 'Issue a sequential purchase order to an approved vendor and route through sign-off.',
-    meta: `${formatMoney(28450)} · WH-MUM`,
-    status: 'Approved',
-  },
-  {
-    step: '02',
-    icon: PackageCheck,
-    code: 'GRN-2026-0089',
-    title: 'GRN Stock Receipt',
-    detail: 'Receive partial or full shipments at the dock. Warehouse balances update atomically.',
-    meta: '+240 units received',
-    status: 'Posted',
-  },
-  {
-    step: '03',
-    icon: Lock,
-    code: 'SO-2026-0118',
-    title: 'Sales Order Reserve',
-    detail: 'On approval, stock locks against the fulfillment warehouse to prevent overselling.',
-    meta: '120 units reserved',
-    status: 'Locked',
-  },
-  {
-    step: '04',
-    icon: GitBranch,
-    code: 'INV-2026-0204',
-    title: 'Invoice & Payment',
-    detail: 'Generate a gapless sequential invoice, record settlements, and print clean PDFs.',
-    meta: `${formatMoney(0)} balance due`,
-    status: 'Paid',
-  },
-];
-
-const ARCHITECTURE_SPECS = [
-  {
-    tag: 'COMPOSITE (tenant_id, id) FOREIGN KEYS',
-    title: 'Tenant isolation enforced by PostgreSQL',
-    detail:
-      'Every child table references its parent through composite foreign keys including tenant_id—preventing cross-organization references at the database layer.',
-  },
-  {
-    tag: 'OPTIMISTIC LOCKING · VERSIONED ROWS',
-    title: 'Concurrency-safe stock balances',
-    detail:
-      'Stock deductions and reservations validate row version numbers on commit so competing orders can never oversell the same warehouse bin.',
-  },
-  {
-    tag: 'ROTATING SHA-256 REFRESH TOKENS',
-    title: 'Hardened session & credential security',
-    detail:
-      'Refresh tokens are stored hashed with SHA-256 and rotated on every exchange, paired with BCrypt hashing and 5-strike account lockout.',
-  },
-  {
-    tag: 'GAPLESS SEQUENTIAL COUNTERS',
-    title: 'Audit-grade document numbering',
-    detail:
-      'POs, GRNs, sales orders, and invoices pull from atomic per-tenant counters alongside an immutable audit log carrying correlation IDs.',
-  },
-];
-
-const DEMO_CREDENTIALS = [
-  { label: 'Organization', value: 'acme-corp' },
-  { label: 'Email', value: 'owner@acme.local' },
-  { label: 'Password', value: 'Password@123' },
-];
-
-function StatusPill({ status }: { status: string }) {
-  let cls = 'border-[#E5E2DC] bg-[#F3F1EC] text-[#4B5056]';
-  let glyph = <span className="h-1.5 w-1.5 rounded-full border border-current" aria-hidden="true" />;
-
-  if (status === 'Paid' || status === 'Received' || status === 'Healthy' || status === 'Posted' || status === 'Locked') {
-    cls = 'border-[#C5DDD4] bg-[#ECF3F0] text-[#0F4C3A]';
-    glyph = <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />;
-  } else if (status === 'Approved' || status === 'Ready for GRN' || status === 'Open') {
-    cls = 'border-[#CAD6E5] bg-[#EEF2F7] text-[#1E3A5F]';
-    glyph = <span className="h-1.5 w-1.5 rounded-full border-[1.5px] border-current" aria-hidden="true" />;
-  } else if (status === 'Low stock' || status === 'Partial') {
-    cls = 'border-[#E7D4B0] bg-[#FAF3E6] text-[#8A4B08]';
-    glyph = <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />;
-  } else if (status === 'Critical') {
-    cls = 'border-[#E6C5C5] bg-[#F9ECEC] text-[#8C2323]';
-    glyph = <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />;
-  }
-
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10.5px] font-medium ${cls}`}>
-      {glyph}
-      {status}
-    </span>
-  );
-}
+const GOVERNANCE_ICONS = {
+  private: Lock,
+  roles: ShieldCheck,
+  history: History,
+} as const;
 
 export function LandingPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<PreviewTab>('inventory');
-  const [warehouse, setWarehouse] = useState<WarehouseFilter>('ALL');
-  const [activeModuleId, setActiveModuleId] = useState<string>('inventory');
-  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [headerSolid, setHeaderSolid] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeTab, setActiveTab] = useState<ShowcaseTabId>('stock');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
-  const filteredInventory =
-    warehouse === 'ALL'
-      ? INVENTORY_ROWS
-      : INVENTORY_ROWS.filter((row) => row.warehouse === warehouse);
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroBgRef = useRef<HTMLDivElement | null>(null);
+  const heroFrameRef = useRef<HTMLDivElement | null>(null);
+  const editorialSectionRef = useRef<HTMLElement | null>(null);
+  const editorialBgRef = useRef<HTMLDivElement | null>(null);
 
-  const totalOnHand = filteredInventory.reduce((acc, r) => acc + r.onHand, 0);
-  const totalReserved = filteredInventory.reduce((acc, r) => acc + r.reserved, 0);
-  const belowReorder = filteredInventory.filter((r) => r.onHand <= r.reorder).length;
+  // Scroll-linked progress, header morph, and GPU-composited parallax (reduced-motion safe)
+  useEffect(() => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let rafId = 0;
 
-  const activeModule = MODULES.find((m) => m.id === activeModuleId) ?? MODULES[0];
+    const update = () => {
+      rafId = 0;
+      const scrollY = window.scrollY;
+      const doc = document.documentElement;
+      const scrollable = doc.scrollHeight - window.innerHeight;
+      const ratio = scrollable > 0 ? Math.min(1, Math.max(0, scrollY / scrollable)) : 0;
+      setScrollProgress(ratio);
+
+      const heroHeight = heroSectionRef.current?.offsetHeight ?? 760;
+      setHeaderSolid(scrollY > Math.min(120, heroHeight * 0.22));
+
+      if (prefersReduced) return;
+
+      // Hero background parallax
+      if (heroBgRef.current) {
+        const clamped = Math.min(scrollY, heroHeight * 1.2);
+        const offset = clamped * 0.28;
+        heroBgRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale(1.06)`;
+      }
+
+      // Peeking hero app frame gentle rise & scale
+      if (heroFrameRef.current) {
+        const progress = Math.min(1, Math.max(0, scrollY / 520));
+        const translateY = -progress * 26;
+        const scale = 0.985 + progress * 0.015;
+        heroFrameRef.current.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+      }
+
+      // Mid-page editorial photograph parallax
+      if (editorialSectionRef.current && editorialBgRef.current) {
+        const rect = editorialSectionRef.current.getBoundingClientRect();
+        const vh = window.innerHeight || 1;
+        if (rect.bottom > -200 && rect.top < vh + 200) {
+          const centerOffset = (rect.top + rect.height / 2 - vh / 2) / vh;
+          const shift = centerOffset * -58;
+          editorialBgRef.current.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0) scale(1.12)`;
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  // Staggered scroll reveal for .nex-reveal elements
+  useEffect(() => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('.nex-reveal'));
+    if (nodes.length === 0) return;
+
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
+      nodes.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+    );
+    nodes.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const activeTabIdx = Math.max(
+    0,
+    SHOWCASE_TABS.findIndex((t) => t.id === activeTab)
+  );
+  const currentTab = SHOWCASE_TABS[activeTabIdx];
 
   const handleCopy = async (label: string, value: string) => {
     try {
@@ -457,103 +161,92 @@ export function LandingPage() {
       setCopiedField(label);
       window.setTimeout(() => setCopiedField((prev) => (prev === label ? null : prev)), 1800);
     } catch {
-      // Clipboard API may be unavailable
+      // Clipboard may be unavailable in restricted contexts
     }
   };
 
-  const handlePreviewTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    let nextIdx = idx;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % PREVIEW_TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + PREVIEW_TABS.length) % PREVIEW_TABS.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = PREVIEW_TABS.length - 1;
-    else return;
-    e.preventDefault();
-    const next = PREVIEW_TABS[nextIdx];
-    setActiveTab(next.id);
-    document.getElementById(`preview-tab-${next.id}`)?.focus();
-  };
-
-  const handleModuleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    let nextIdx = idx;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nextIdx = (idx + 1) % MODULES.length;
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') nextIdx = (idx - 1 + MODULES.length) % MODULES.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = MODULES.length - 1;
-    else return;
-    e.preventDefault();
-    const next = MODULES[nextIdx];
-    setActiveModuleId(next.id);
-    document.getElementById(`module-tab-${next.id}`)?.focus();
-  };
-
   return (
-    <div className="relative min-h-screen bg-[#F8F7F4] text-[#111315] selection:bg-[#0F4C3A] selection:text-white">
-      {/* Visible architectural drafting grid background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(17,19,21,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,19,21,0.06) 1px, transparent 1px)',
-          backgroundSize: '44px 44px',
-          maskImage: 'radial-gradient(ellipse 90% 60% at 50% 0%, #000 35%, transparent 100%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 90% 60% at 50% 0%, #000 35%, transparent 100%)',
-        }}
-      />
-
-      {/* Screen-reader live region for copy feedback */}
+    <div className="min-h-screen bg-[#FAF6EE] text-[#141413] selection:bg-[#0F4C3A] selection:text-white">
       <div aria-live="polite" className="sr-only">
         {copiedField ? `${copiedField} copied to clipboard.` : ''}
       </div>
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-[#E5E2DC] bg-[#F8F7F4]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center gap-10">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2.5 rounded text-[16.5px] font-semibold tracking-[-0.025em] text-[#111315] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] focus-visible:ring-offset-2"
-            >
-              <BrandMark />
-              <span>NexERP</span>
-            </Link>
+      {/* Sticky Header: transparent glass over hero, morphs to solid frosted #FAF6EE/95 */}
+      <header
+        className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
+          headerSolid || mobileMenuOpen
+            ? 'border-b border-[#E6E0D6] bg-[#FAF6EE]/95 text-[#141413] backdrop-blur-md'
+            : 'border-b border-white/10 bg-[#101213]/30 text-white backdrop-blur-sm'
+        }`}
+      >
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
+          <Link
+            to="/"
+            className={`inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] ${
+              headerSolid || mobileMenuOpen ? 'text-[#141413]' : 'text-white'
+            }`}
+          >
+            <BrandMark
+              size={21}
+              className={headerSolid || mobileMenuOpen ? 'text-[#0F4C3A]' : 'text-[#8FD1B8]'}
+            />
+            <span>NexERP</span>
+          </Link>
 
-            <nav aria-label="Primary" className="hidden items-center gap-7 text-[13.5px] font-medium text-[#4B5056] md:flex">
-              <a href="#modules" className="transition-colors hover:text-[#111315]">
-                Modules
+          <nav
+            aria-label="Primary"
+            className={`hidden items-center gap-8 text-[13.5px] font-medium md:flex ${
+              headerSolid ? 'text-[#4B4E52]' : 'text-white/80'
+            }`}
+          >
+            {[
+              ['#product', 'Product'],
+              ['#operations', 'Operations'],
+              ['#governance', 'Governance'],
+              ['#faq', 'FAQ'],
+            ].map(([href, label]) => (
+              <a
+                key={href}
+                href={href}
+                className={`transition-colors ${
+                  headerSolid ? 'hover:text-[#141413]' : 'hover:text-white'
+                }`}
+              >
+                {label}
               </a>
-              <a href="#workflow" className="transition-colors hover:text-[#111315]">
-                Workflow
-              </a>
-              <a href="#architecture" className="transition-colors hover:text-[#111315]">
-                Architecture
-              </a>
-            </nav>
-          </div>
+            ))}
+          </nav>
 
           <div className="hidden items-center gap-3 md:flex">
             {user ? (
               <Link
                 to="/app"
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#0F4C3A] px-4 py-2 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-[#0B3A2C]"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F4C3A] px-4 py-2 text-[13px] font-medium text-white transition-all hover:bg-[#0B3A2C] active:scale-[0.98]"
               >
-                Open Workspace
+                Open workspace
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             ) : (
               <>
                 <Link
                   to="/login"
-                  className="px-3.5 py-2 text-[13.5px] font-medium text-[#4B5056] transition-colors hover:text-[#111315]"
+                  className={`rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${
+                    headerSolid
+                      ? 'text-[#4B4E52] hover:text-[#141413]'
+                      : 'text-white/85 hover:text-white'
+                  }`}
                 >
                   Sign in
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-md bg-[#0F4C3A] px-4 py-2 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-[#0B3A2C]"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium transition-all active:scale-[0.98] ${
+                    headerSolid
+                      ? 'bg-[#141413] text-white hover:bg-[#0F4C3A]'
+                      : 'bg-white text-[#141413] hover:bg-[#FAF6EE]'
+                  }`}
                 >
-                  Get Started
+                  Get started
                 </Link>
               </>
             )}
@@ -561,48 +254,66 @@ export function LandingPage() {
 
           <button
             type="button"
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#D4D0C7] bg-white text-[#111315] md:hidden"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors md:hidden ${
+              headerSolid || mobileMenuOpen
+                ? 'border-[#DCD5C9] bg-white text-[#141413]'
+                : 'border-white/25 bg-white/10 text-white'
+            }`}
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Scroll-linked 2px hairline progress */}
+        <div
+          aria-hidden="true"
+          className={`h-[2px] w-full origin-left transition-colors duration-300 ${
+            headerSolid || mobileMenuOpen ? 'bg-[#0F4C3A]' : 'bg-[#8FD1B8]'
+          }`}
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
+
         {mobileMenuOpen && (
-          <div className="border-t border-[#E5E2DC] bg-[#F8F7F4] px-5 py-4 md:hidden">
-            <nav aria-label="Mobile" className="flex flex-col gap-3 text-sm font-medium text-[#4B5056]">
-              <a href="#modules" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#111315]">
-                Modules
-              </a>
-              <a href="#workflow" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#111315]">
-                Workflow
-              </a>
-              <a href="#architecture" onClick={() => setMobileMenuOpen(false)} className="py-1 hover:text-[#111315]">
-                Architecture
-              </a>
+          <div className="border-t border-[#E6E0D6] bg-[#FAF6EE] px-5 py-5 text-[#141413] md:hidden">
+            <nav aria-label="Mobile" className="flex flex-col gap-3 text-[15px] font-medium text-[#4B4E52]">
+              {[
+                ['#product', 'Product'],
+                ['#operations', 'Operations'],
+                ['#governance', 'Governance'],
+                ['#faq', 'FAQ'],
+              ].map(([href, label]) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-1 hover:text-[#141413]"
+                >
+                  {label}
+                </a>
+              ))}
             </nav>
-            <div className="mt-4 flex flex-col gap-2.5 border-t border-[#E5E2DC] pt-4">
+            <div className="mt-5 flex flex-col gap-2.5 border-t border-[#E6E0D6] pt-4">
               {user ? (
                 <Link
                   to="/app"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F4C3A] px-4 py-2.5 text-sm font-medium text-white"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#0F4C3A] px-4 py-2.5 text-sm font-medium text-white active:scale-[0.98]"
                 >
-                  Open Workspace <ArrowRight className="h-4 w-4" />
+                  Open workspace <ArrowRight className="h-4 w-4" />
                 </Link>
               ) : (
                 <>
                   <Link
                     to="/register"
-                    className="inline-flex items-center justify-center rounded-md bg-[#0F4C3A] px-4 py-2.5 text-sm font-medium text-white"
+                    className="inline-flex items-center justify-center rounded-full bg-[#141413] px-4 py-2.5 text-sm font-medium text-white active:scale-[0.98]"
                   >
-                    Get Started
+                    Get started
                   </Link>
                   <Link
                     to="/login"
-                    className="inline-flex items-center justify-center rounded-md border border-[#D4D0C7] bg-white px-4 py-2.5 text-sm font-medium text-[#111315]"
+                    className="inline-flex items-center justify-center rounded-full border border-[#DCD5C9] bg-white px-4 py-2.5 text-sm font-medium text-[#141413]"
                   >
                     Sign in
                   </Link>
@@ -613,566 +324,184 @@ export function LandingPage() {
         )}
       </header>
 
-      <main className="relative z-10">
-        {/* Asymmetric 5/7 Split Hero */}
-        <section className="relative overflow-hidden border-b border-[#E5E2DC]">
-          <HeroAmbientGeometry />
-          <div className="relative mx-auto max-w-7xl px-5 pb-16 pt-12 sm:px-8 lg:pb-24 lg:pt-20">
-            <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-10">
-              {/* Left (5 cols) */}
-              <div className="lg:col-span-5 lg:pt-4">
-                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#0F4C3A]">
-                  Multi-Tenant Operations ERP
-                </p>
-                <h1 className="mt-5 text-[2.45rem] font-semibold leading-[1.06] tracking-[-0.035em] text-[#111315] sm:text-[3.1rem] lg:text-[3.35rem]">
-                  Inventory, orders, and receivables on one exact ledger.
-                </h1>
-                <p className="mt-6 max-w-[44ch] text-[15.5px] leading-[1.65] text-[#4B5056]">
-                  Built for distributors and multi-warehouse SMEs that have outgrown spreadsheets. Every SKU movement, GRN, reservation, and invoice stays balanced and tenant-isolated in PostgreSQL.
-                </p>
-
-                <div className="mt-8 flex flex-wrap items-center gap-3">
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center gap-2 rounded-md bg-[#0F4C3A] px-5 py-2.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[#0B3A2C] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F8F7F4]"
-                  >
-                    Create organization
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center gap-2 rounded-md border border-[#D4D0C7] bg-white px-5 py-2.5 text-[14px] font-medium text-[#111315] transition-colors duration-150 hover:border-[#111315]/40 hover:bg-[#FAF9F6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F8F7F4]"
-                  >
-                    Sign in
-                  </Link>
-                </div>
-
-                <dl className="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-[#E5E2DC] pt-6">
-                  <div>
-                    <dt className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#6B7076]">
-                      Isolation
-                    </dt>
-                    <dd className="mt-1 text-[13.5px] font-medium text-[#111315]">
-                      Composite FKs
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#6B7076]">
-                      Concurrency
-                    </dt>
-                    <dd className="mt-1 text-[13.5px] font-medium text-[#111315]">
-                      Optimistic lock
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#6B7076]">
-                      Documents
-                    </dt>
-                    <dd className="mt-1 text-[13.5px] font-medium text-[#111315]">
-                      Gapless seq.
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              {/* Right (7 cols) Interactive Live Ledger Preview — corner marks OUTSIDE overflow-hidden */}
-              <div className="lg:col-span-7">
-                <div className="relative">
-                  <BlueprintCornerMarks size={10} offset={-6} />
-                  <div className="overflow-hidden rounded-lg border border-[#D4D0C7] bg-white shadow-[0_18px_50px_-24px_rgba(17,19,21,0.16)]">
-                    {/* Window Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E2DC] bg-[#F3F1EC] px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="inline-flex h-2 w-2 rounded-full bg-[#0F4C3A]" aria-hidden="true" />
-                        <span className="font-mono text-[11.5px] font-medium text-[#111315]">
-                          acme-corp
-                        </span>
-                        <span className="text-[#B8B4AB]">/</span>
-                        <span className="font-mono text-[11px] text-[#6B7076]">
-                          live-ledger
-                        </span>
-                      </div>
-                      <span className="font-mono text-[10.5px] text-[#6B7076] tabular-nums">
-                        FY 2026–27 · USD
-                      </span>
-                    </div>
-
-                    {/* Tabs + Hub Filter */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E2DC] px-4">
-                      <div role="tablist" aria-label="Ledger preview views" className="flex items-center gap-5">
-                        {PREVIEW_TABS.map((tab, idx) => {
-                          const selected = activeTab === tab.id;
-                          return (
-                            <button
-                              key={tab.id}
-                              id={`preview-tab-${tab.id}`}
-                              role="tab"
-                              type="button"
-                              aria-selected={selected}
-                              aria-controls={`preview-panel-${tab.id}`}
-                              tabIndex={selected ? 0 : -1}
-                              onClick={() => setActiveTab(tab.id)}
-                              onKeyDown={(e) => handlePreviewTabKeyDown(e, idx)}
-                              className={`relative py-3 text-[13px] font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] ${
-                                selected ? 'text-[#111315]' : 'text-[#6B7076] hover:text-[#111315]'
-                              }`}
-                            >
-                              {tab.label}
-                              {selected && (
-                                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#0F4C3A]" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {activeTab === 'inventory' && (
-                        <div className="flex items-center gap-1 py-2" aria-label="Filter by warehouse hub">
-                          {(['ALL', 'WH-MUM', 'WH-DEL'] as const).map((wh) => (
-                            <button
-                              key={wh}
-                              type="button"
-                              aria-pressed={warehouse === wh}
-                              onClick={() => setWarehouse(wh)}
-                              className={`rounded px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
-                                warehouse === wh
-                                  ? 'bg-[#111315] text-white'
-                                  : 'text-[#6B7076] hover:bg-[#F3F1EC] hover:text-[#111315]'
-                              }`}
-                            >
-                              {wh === 'ALL' ? 'All hubs' : wh}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Table Body */}
-                    <div
-                      id={`preview-panel-${activeTab}`}
-                      role="tabpanel"
-                      aria-labelledby={`preview-tab-${activeTab}`}
-                      className="overflow-x-auto transition-opacity duration-150 motion-reduce:transition-none"
-                    >
-                      {activeTab === 'inventory' && (
-                        <table className="w-full min-w-[540px] border-collapse text-left">
-                          <thead>
-                            <tr className="border-b border-[#E5E2DC] bg-[#FAF9F6] font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#6B7076]">
-                              <th className="px-4 py-2.5 font-medium">SKU / Item</th>
-                              <th className="px-3 py-2.5 font-medium">Hub</th>
-                              <th className="px-3 py-2.5 text-right font-medium">On hand</th>
-                              <th className="px-3 py-2.5 text-right font-medium">Reserved</th>
-                              <th className="px-3 py-2.5 font-medium">Health</th>
-                              <th className="px-4 py-2.5 text-right font-medium">Unit cost</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#ECEAE4] text-[12.5px]">
-                            {filteredInventory.map((row) => {
-                              const ratio = Math.min(100, Math.round((row.onHand / (row.reorder * 2.5)) * 100));
-                              const avail = row.onHand - row.reserved;
-                              const barColor =
-                                row.status === 'Critical'
-                                  ? 'bg-[#8C2323]'
-                                  : row.status === 'Low stock'
-                                  ? 'bg-[#B46914]'
-                                  : 'bg-[#0F4C3A]';
-
-                              return (
-                                <tr key={`${row.sku}-${row.warehouse}`} className="transition-colors hover:bg-[#FAF9F6]">
-                                  <td className="px-4 py-3">
-                                    <div className="font-mono text-[11px] font-medium text-[#0F4C3A]">
-                                      {row.sku}
-                                    </div>
-                                    <div className="mt-0.5 font-medium text-[#111315]">
-                                      {row.name}
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-3">
-                                    <span className="rounded border border-[#E5E2DC] bg-[#F8F7F4] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4B5056]">
-                                      {row.warehouse}
-                                    </span>
-                                  </td>
-                                  <td className="px-3 py-3 text-right font-mono tabular-nums text-[#111315]">
-                                    {row.onHand}
-                                  </td>
-                                  <td className="px-3 py-3 text-right font-mono tabular-nums text-[#6B7076]">
-                                    {row.reserved}
-                                  </td>
-                                  <td className="px-3 py-3">
-                                    <div className="flex items-center gap-2">
-                                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#ECEAE4]">
-                                        <div
-                                          className={`h-full rounded-full transition-all duration-200 motion-reduce:transition-none ${barColor}`}
-                                          style={{ width: `${Math.max(12, ratio)}%` }}
-                                        />
-                                      </div>
-                                      <span className="font-mono text-[10px] text-[#6B7076] tabular-nums">
-                                        {avail} av
-                                      </span>
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3 text-right font-mono tabular-nums text-[#111315]">
-                                    {formatMoney(row.unitCost)}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      )}
-
-                      {activeTab === 'purchase_orders' && (
-                        <table className="w-full min-w-[540px] border-collapse text-left">
-                          <thead>
-                            <tr className="border-b border-[#E5E2DC] bg-[#FAF9F6] font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#6B7076]">
-                              <th className="px-4 py-2.5 font-medium">PO Number</th>
-                              <th className="px-3 py-2.5 font-medium">Supplier</th>
-                              <th className="px-3 py-2.5 font-medium">Hub</th>
-                              <th className="px-3 py-2.5 font-medium">ETA</th>
-                              <th className="px-3 py-2.5 text-right font-medium">Amount</th>
-                              <th className="px-4 py-2.5 text-right font-medium">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#ECEAE4] text-[12.5px]">
-                            {PO_ROWS.map((row) => (
-                              <tr key={row.number} className="transition-colors hover:bg-[#FAF9F6]">
-                                <td className="px-4 py-3 font-mono text-[11.5px] font-medium text-[#111315]">
-                                  {row.number}
-                                </td>
-                                <td className="px-3 py-3 font-medium text-[#111315]">
-                                  {row.supplier}
-                                </td>
-                                <td className="px-3 py-3">
-                                  <span className="rounded border border-[#E5E2DC] bg-[#F8F7F4] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4B5056]">
-                                    {row.warehouse}
-                                  </span>
-                                </td>
-                                <td className="px-3 py-3 font-mono text-[11.5px] text-[#6B7076] tabular-nums">
-                                  {row.eta}
-                                </td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums text-[#111315]">
-                                  {formatMoney(row.amount)}
-                                </td>
-                                <td className="px-4 py-3 text-right">
-                                  <StatusPill status={row.status} />
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-
-                      {activeTab === 'invoices' && (
-                        <table className="w-full min-w-[540px] border-collapse text-left">
-                          <thead>
-                            <tr className="border-b border-[#E5E2DC] bg-[#FAF9F6] font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#6B7076]">
-                              <th className="px-4 py-2.5 font-medium">Invoice</th>
-                              <th className="px-3 py-2.5 font-medium">Customer</th>
-                              <th className="px-3 py-2.5 font-medium">Due</th>
-                              <th className="px-3 py-2.5 text-right font-medium">Total</th>
-                              <th className="px-3 py-2.5 text-right font-medium">Balance</th>
-                              <th className="px-4 py-2.5 text-right font-medium">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#ECEAE4] text-[12.5px]">
-                            {INVOICE_ROWS.map((row) => (
-                              <tr key={row.number} className="transition-colors hover:bg-[#FAF9F6]">
-                                <td className="px-4 py-3 font-mono text-[11.5px] font-medium text-[#111315]">
-                                  {row.number}
-                                </td>
-                                <td className="px-3 py-3 font-medium text-[#111315]">
-                                  {row.customer}
-                                </td>
-                                <td className="px-3 py-3 font-mono text-[11.5px] text-[#6B7076] tabular-nums">
-                                  {row.dueDate}
-                                </td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums text-[#111315]">
-                                  {formatMoney(row.total)}
-                                </td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums text-[#4B5056]">
-                                  {formatMoney(row.balance)}
-                                </td>
-                                <td className="px-4 py-3 text-right">
-                                  <StatusPill status={row.status} />
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-                    </div>
-
-                    {/* Live Footer Totals */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E2DC] bg-[#F3F1EC]/70 px-4 py-2.5 font-mono text-[11px] text-[#4B5056] tabular-nums">
-                      {activeTab === 'inventory' && (
-                        <>
-                          <span>
-                            {filteredInventory.length} SKUs · {totalOnHand} on hand · {totalReserved} reserved
-                          </span>
-                          <span className="text-[#8A4B08]">
-                            {belowReorder} below reorder point
-                          </span>
-                        </>
-                      )}
-                      {activeTab === 'purchase_orders' && (
-                        <>
-                          <span>4 active orders · 2 pending dock receipt</span>
-                          <span>Open commit: {formatMoney(39690)}</span>
-                        </>
-                      )}
-                      {activeTab === 'invoices' && (
-                        <>
-                          <span>4 sequential invoices · 2 settled in full</span>
-                          <span>Receivable: {formatMoney(29450)}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <p className="mt-3 text-right font-mono text-[10.5px] text-[#6B7076]">
-                  Interactive preview reflecting live NexERP schema
-                </p>
-              </div>
-            </div>
+      <main>
+        {/* 1. Full-Bleed Cinematic Parallax Hero + Peeking White Product Frame */}
+        <section
+          ref={heroSectionRef}
+          className="relative overflow-hidden bg-[#101213] pt-28 sm:pt-36 lg:pt-40"
+        >
+          {/* Parallax Background Photograph */}
+          <div
+            ref={heroBgRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 will-change-transform"
+            style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+          >
+            <img
+              src="/images/hero-operations.jpg"
+              alt=""
+              className="h-full w-full object-cover object-center"
+            />
           </div>
-        </section>
 
-        <RuleDivider index="02" label="SYSTEM MODULES" className="pt-12" />
+          {/* Refined dark vignette gradient for crisp white headline legibility */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0E10]/80 via-[#0C0E10]/55 to-[#0C0E10]/92"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(15,76,58,0.22),transparent_62%)]"
+          />
 
-        {/* Interactive Module Walkthrough */}
-        <section id="modules" className="border-b border-[#E5E2DC] py-16 lg:py-24">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="flex flex-col justify-between gap-4 border-b border-[#E5E2DC] pb-8 lg:flex-row lg:items-end">
-              <div className="max-w-2xl">
-                <h2 className="text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-[#111315] sm:text-[2.45rem]">
-                  Six cohesive modules sharing one operational truth.
-                </h2>
-              </div>
-              <p className="max-w-sm text-[14.5px] leading-relaxed text-[#4B5056]">
-                Select a module to inspect its workflows, safeguards, and operational record structure.
+          <div className="relative z-10 mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="mx-auto max-w-4xl text-center">
+              <p className="inline-flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.16em] text-[#B8E1D0]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#8FD1B8] nex-pulse-dot" aria-hidden="true" />
+                <span>Operations &amp; Finance Platform</span>
               </p>
-            </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
-              {/* Left Selector */}
-              <div className="lg:col-span-5" role="tablist" aria-label="NexERP modules" aria-orientation="vertical">
-                <div className="divide-y divide-[#E5E2DC] border-y border-[#E5E2DC]">
-                  {MODULES.map((mod, idx) => {
-                    const isActive = mod.id === activeModule.id;
-                    return (
-                      <button
-                        key={mod.id}
-                        id={`module-tab-${mod.id}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        aria-controls={`module-panel-${mod.id}`}
-                        tabIndex={isActive ? 0 : -1}
-                        onClick={() => setActiveModuleId(mod.id)}
-                        onKeyDown={(e) => handleModuleTabKeyDown(e, idx)}
-                        className={`group flex w-full items-start gap-4 px-3 py-4 text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A] ${
-                          isActive ? 'bg-white' : 'hover:bg-[#F3F1EC]/70'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 font-mono text-[11.5px] font-medium tabular-nums ${
-                            isActive ? 'text-[#0F4C3A]' : 'text-[#6B7076]'
-                          }`}
-                        >
-                          {mod.index}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`text-[15px] font-semibold tracking-[-0.015em] ${
-                                isActive ? 'text-[#111315]' : 'text-[#373B40] group-hover:text-[#111315]'
-                              }`}
-                            >
-                              {mod.name}
-                            </span>
-                            {isActive && (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0F4C3A]" aria-hidden="true" />
-                            )}
-                          </div>
-                          <p className="mt-1 text-[13px] text-[#6B7076]">{mod.summary}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <h1 className="mt-6 text-5xl font-semibold leading-[0.98] tracking-[-0.04em] text-white sm:text-7xl lg:text-[5.5rem]">
+                Every shelf, order, and dollar in sync.
+              </h1>
 
-              {/* Right Specification Panel */}
-              <div
-                id={`module-panel-${activeModule.id}`}
-                role="tabpanel"
-                aria-labelledby={`module-tab-${activeModule.id}`}
-                className="lg:col-span-7"
-              >
-                <div className="relative flex h-full flex-col justify-between rounded-lg border border-[#D4D0C7] bg-white p-6 transition-all duration-150 sm:p-8 lg:p-10 motion-reduce:transition-none">
-                  <BlueprintCornerMarks size={9} offset={-5} />
-                  <div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[#0F4C3A]">
-                      <span>Module {activeModule.index}</span>
-                      <span className="text-[#C7C2B8]">/</span>
-                      <span className="text-[#6B7076]">{activeModule.name}</span>
-                    </div>
+              <p className="mx-auto mt-6 max-w-[54ch] text-[17px] leading-[1.6] text-white/80 sm:text-[19px]">
+                Clarity on every shelf, confidence on every order, control over every dollar.
+                NexERP unites warehouses, purchasing, sales, and billing in one calm workspace.
+              </p>
 
-                    <h3 className="mt-4 text-[1.55rem] font-semibold leading-[1.18] tracking-[-0.025em] text-[#111315] sm:text-[1.85rem]">
-                      {activeModule.headline}
-                    </h3>
-
-                    <p className="mt-4 max-w-[60ch] text-[14.5px] leading-[1.68] text-[#4B5056]">
-                      {activeModule.description}
-                    </p>
-
-                    <ul className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {activeModule.capabilities.map((cap) => (
-                        <li
-                          key={cap}
-                          className="flex items-start gap-2.5 text-[13.5px] leading-[1.45] text-[#2F3338]"
-                        >
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C3A]" />
-                          <span>{cap}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Operational Record Preview */}
-                  <div className="mt-8 overflow-hidden rounded-md border border-[#E5E2DC] bg-[#FAF9F6]">
-                    <div className="border-b border-[#E5E2DC] bg-[#F3F1EC] px-4 py-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#4B5056]">
-                      {activeModule.artifactLabel}
-                    </div>
-                    <div className="divide-y divide-[#ECEAE4]">
-                      {activeModule.artifactRows.map((row) => (
-                        <div
-                          key={row.k}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[12px]"
-                        >
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span className="w-28 shrink-0 font-mono text-[11px] font-medium text-[#111315]">
-                              {row.k}
-                            </span>
-                            <span className="font-mono text-[11.5px] text-[#4B5056] tabular-nums">
-                              {row.v}
-                            </span>
-                          </div>
-                          {row.tag && (
-                            <span className="rounded border border-[#E5E2DC] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0F4C3A]">
-                              {row.tag}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <RuleDivider index="03" label="OPERATIONAL FLOW" className="pt-12" />
-
-        {/* 4-Stage Operational Flow */}
-        <section id="workflow" className="border-b border-[#E5E2DC] bg-white/70 py-16 lg:py-24">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="max-w-2xl">
-              <h2 className="text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-[#111315] sm:text-[2.35rem]">
-                From supplier purchase order to cleared invoice.
-              </h2>
-            </div>
-
-            <div className="mt-10">
-              <OperationalFlowDiagram />
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-              {WORKFLOW_STEPS.map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.step} className="relative flex flex-col">
-                    <div className="flex h-full flex-col justify-between rounded-lg border border-[#E5E2DC] bg-[#FAF9F6] p-5 transition-colors duration-150 hover:border-[#CFCAC0]">
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E5E2DC] bg-white text-[#0F4C3A]">
-                            <Icon className="h-4 w-4" />
-                          </span>
-                          <span className="font-mono text-[11px] text-[#6B7076] tabular-nums">
-                            {item.step} / 04
-                          </span>
-                        </div>
-                        <h3 className="mt-5 text-[16px] font-semibold tracking-[-0.015em] text-[#111315]">
-                          {item.title}
-                        </h3>
-                        <p className="mt-2 text-[13.5px] leading-[1.55] text-[#4B5056]">
-                          {item.detail}
-                        </p>
-                      </div>
-
-                      <div className="mt-6 flex items-center justify-between border-t border-[#E5E2DC] pt-3.5">
-                        <div>
-                          <div className="font-mono text-[11px] font-medium text-[#111315]">
-                            {item.code}
-                          </div>
-                          <div className="mt-0.5 font-mono text-[10.5px] text-[#6B7076] tabular-nums">
-                            {item.meta}
-                          </div>
-                        </div>
-                        <StatusPill status={item.status} />
-                      </div>
-                    </div>
-
-                    {idx < WORKFLOW_STEPS.length - 1 && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -right-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full border border-[#D4D0C7] bg-white p-1 text-[#4B5056] lg:flex"
-                      >
-                        <ArrowRight className="h-3 w-3" />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <RuleDivider index="04" label="ARCHITECTURE" className="pt-12" />
-
-        {/* Architectural Trust Band */}
-        <section id="architecture" className="border-b border-[#E5E2DC] py-16 lg:py-24">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#0F4C3A]">
-                <ShieldCheck className="h-4 w-4" />
-                <span>Engineering &amp; Integrity</span>
-              </div>
-              <h2 className="mt-4 text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-[#111315] sm:text-[2.45rem]">
-                Engineered like an accounting system, not a spreadsheet wrapper.
-              </h2>
-            </div>
-
-            <div className="mt-10">
-              <TenantIsolationDiagram />
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {ARCHITECTURE_SPECS.map((spec) => (
-                <div
-                  key={spec.tag}
-                  className="rounded-lg border border-[#E5E2DC] bg-white p-6 transition-colors duration-150 hover:border-[#CFCAC0]"
+              <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
+                <Link
+                  to={user ? '/app' : '/register'}
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-[14.5px] font-semibold text-[#141413] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] transition-all hover:bg-[#FAF6EE] active:scale-[0.98]"
                 >
-                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.11em] text-[#0F4C3A]">
-                    <KeyRound className="h-3.5 w-3.5" />
-                    <span>{spec.tag}</span>
+                  {user ? 'Open workspace' : 'Start your workspace'}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to={user ? '/app' : '/login'}
+                  className="inline-flex items-center rounded-full border border-white/30 bg-white/10 px-7 py-3.5 text-[14.5px] font-medium text-white backdrop-blur-sm transition-all hover:border-white/60 hover:bg-white/15 active:scale-[0.98]"
+                >
+                  {user ? 'View dashboard' : 'Sign in'}
+                </Link>
+              </div>
+            </div>
+
+            {/* Peeking Crisp White Product Frame */}
+            <div
+              ref={heroFrameRef}
+              className="mx-auto mt-14 max-w-5xl will-change-transform sm:mt-20"
+              style={{ transform: 'translate3d(0, 0, 0) scale(0.985)' }}
+            >
+              <div className="overflow-hidden rounded-t-2xl border border-b-0 border-white/25 bg-white shadow-[0_-24px_80px_-20px_rgba(0,0,0,0.55)]">
+                {/* Window Chrome */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE7DE] bg-[#FAF8F4] px-5 py-3.5 sm:px-7">
+                  <div className="flex items-center gap-2.5">
+                    <BrandMark size={16} className="text-[#0F4C3A]" />
+                    <span className="text-[13px] font-semibold tracking-[-0.015em] text-[#141413]">
+                      Acme Industrial Supply
+                    </span>
+                    <span className="hidden text-[#C8C1B6] sm:inline">·</span>
+                    <span className="hidden text-[12.5px] text-[#6B6E72] sm:inline">
+                      Operations snapshot
+                    </span>
                   </div>
-                  <h3 className="mt-3 text-[17.5px] font-semibold tracking-[-0.02em] text-[#111315]">
-                    {spec.title}
+                  <div className="flex items-center gap-4 text-[12px] text-[#5B5F63] tabular-nums">
+                    <span>
+                      On hand: <strong className="font-semibold text-[#141413]">$412,850</strong>
+                    </span>
+                    <span className="hidden sm:inline">
+                      On-time: <strong className="font-semibold text-[#0F4C3A]">99.4%</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Miniature Ledger Table */}
+                <div className="divide-y divide-[#F0ECE4]">
+                  <div className="hidden grid-cols-12 gap-4 px-7 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#7A7D80] sm:grid">
+                    <span className="col-span-5">Order / Account</span>
+                    <span className="col-span-2">Hub</span>
+                    <span className="col-span-2">Stock health</span>
+                    <span className="col-span-1 text-right">Status</span>
+                    <span className="col-span-2 text-right">Value</span>
+                  </div>
+
+                  {HERO_PREVIEW_ROWS.map((row) => (
+                    <div
+                      key={row.ref}
+                      className="grid grid-cols-12 items-center gap-3 px-5 py-4 transition-colors hover:bg-[#FCFBF8] sm:gap-4 sm:px-7"
+                    >
+                      <div className="col-span-7 sm:col-span-5">
+                        <div className="font-mono text-[12px] font-semibold text-[#141413] tabular-nums">
+                          {row.ref}
+                        </div>
+                        <div className="mt-0.5 truncate text-[13px] text-[#55585C]">
+                          {row.item}
+                        </div>
+                      </div>
+
+                      <div className="hidden text-[13px] text-[#55585C] sm:col-span-2 sm:block">
+                        {row.location}
+                      </div>
+
+                      <div className="hidden items-center gap-2 sm:col-span-2 sm:flex">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECE7DE]">
+                          <div
+                            className={`h-full rounded-full ${BAR_FILL_STYLES[row.tone]}`}
+                            style={{ width: `${row.stockPct}%` }}
+                          />
+                        </div>
+                        <span className="w-8 text-right font-mono text-[11px] text-[#6B6E72] tabular-nums">
+                          {row.stockPct}%
+                        </span>
+                      </div>
+
+                      <div className="col-span-5 flex items-center justify-end gap-3 sm:col-span-3 sm:gap-5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${STATUS_BADGE_STYLES[row.tone]}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_STYLES[row.tone]}`} />
+                          {row.status}
+                        </span>
+                        <span className="min-w-[82px] text-right font-mono text-[13px] font-semibold text-[#141413] tabular-nums">
+                          {formatMoney(row.amount)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Warm Paper (#FAF6EE) Big Statement + Oversized 3-Column Business Outcomes */}
+        <section className="border-b border-[#E6E0D6] bg-[#FAF6EE] py-24 sm:py-32">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="nex-reveal max-w-4xl">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#0F4C3A]">
+                Built for operating teams
+              </p>
+              <h2 className="mt-5 text-[2.25rem] font-semibold leading-[1.06] tracking-[-0.035em] text-[#141413] sm:text-[3.4rem]">
+                Replace guesswork, spreadsheet handoffs, and missed promises with one calm source of truth.
+              </h2>
+            </div>
+
+            <div className="mt-16 grid gap-10 border-t border-[#DED7CB] pt-12 md:grid-cols-3 md:gap-12">
+              {BUSINESS_OUTCOMES.map((metric, idx) => (
+                <div
+                  key={metric.label}
+                  className="nex-reveal"
+                  style={{ transitionDelay: `${idx * 90}ms` }}
+                >
+                  <div className="text-[4.25rem] font-semibold leading-none tracking-[-0.05em] text-[#0F4C3A] tabular-nums sm:text-[5.25rem]">
+                    {metric.value}
+                  </div>
+                  <h3 className="mt-4 text-[1.2rem] font-semibold tracking-[-0.02em] text-[#141413]">
+                    {metric.label}
                   </h3>
-                  <p className="mt-2 text-[14px] leading-[1.65] text-[#4B5056]">
-                    {spec.detail}
+                  <p className="mt-2.5 text-[15px] leading-[1.6] text-[#4E5155]">
+                    {metric.detail}
                   </p>
                 </div>
               ))}
@@ -1180,61 +509,406 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Sandbox Credentials Strip */}
-        <section className="border-b border-[#E5E2DC] bg-[#F8F7F4] py-14">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="relative rounded-lg border border-[#D4D0C7] bg-white p-6 lg:p-8">
-              <BlueprintCornerMarks size={8} offset={-5} />
-              <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-                <div className="max-w-md">
-                  <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">
-                    Sandbox Access
+        {/* 3. Full-Bleed Deep Evergreen (#0F4C3A) Interactive Showcase Band */}
+        <section id="product" className="bg-[#0F4C3A] py-24 text-white sm:py-32">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="nex-reveal flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl">
+                <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#A9DAC7]">
+                  Inside NexERP
+                </p>
+                <h2 className="mt-4 text-[2.25rem] font-semibold leading-[1.06] tracking-[-0.035em] text-white sm:text-[3.25rem]">
+                  Four workflows. One connected workspace.
+                </h2>
+              </div>
+              <p className="max-w-md text-[15.5px] leading-[1.6] text-white/75">
+                Every team works in the view designed for their day—while leadership sees the
+                exact same numbers across the business.
+              </p>
+            </div>
+
+            {/* Sliding-Pill App Switcher */}
+            <div className="nex-reveal mt-10">
+              <div
+                role="tablist"
+                aria-label="Product workflows"
+                className="relative grid grid-cols-2 gap-1 rounded-2xl border border-white/15 bg-white/[0.08] p-1.5 backdrop-blur-sm md:grid-cols-4 md:rounded-full"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-1.5 left-1.5 hidden w-[calc(25%-3px)] rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:block"
+                  style={{ transform: `translateX(${activeTabIdx * 100}%)` }}
+                />
+                {SHOWCASE_TABS.map((tab) => {
+                  const isActive = tab.id === activeTab;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={isActive}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative z-10 rounded-xl px-4 py-2.5 text-[13.5px] font-medium transition-colors md:rounded-full ${
+                        isActive
+                          ? 'bg-white text-[#0F4C3A] md:bg-transparent'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <span className="hidden sm:inline">{tab.label}</span>
+                      <span className="sm:hidden">{tab.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Floating Crisp White Product Window */}
+            <div
+              key={currentTab.id}
+              className="nex-panel-enter mt-8 overflow-hidden rounded-2xl bg-white text-[#141413] shadow-[0_32px_90px_-30px_rgba(0,0,0,0.48)]"
+            >
+              {/* Window Top Bar & Narrative */}
+              <div className="grid gap-6 border-b border-[#ECE7DE] bg-[#FAF8F4] px-6 py-7 sm:px-9 lg:grid-cols-12 lg:items-end">
+                <div className="lg:col-span-7">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#0F4C3A]">
+                    {currentTab.eyebrow}
                   </p>
-                  <h2 className="mt-1.5 text-[20px] font-semibold tracking-[-0.02em] text-[#111315]">
-                    Explore the seeded Acme Corp workspace.
-                  </h2>
-                  <p className="mt-1 text-[13.5px] text-[#4B5056]">
-                    Click any credential to copy, then sign in.
+                  <h3 className="mt-2 text-[1.5rem] font-semibold leading-[1.15] tracking-[-0.025em] text-[#141413] sm:text-[1.85rem]">
+                    {currentTab.headline}
+                  </h3>
+                  <p className="mt-2.5 max-w-[58ch] text-[14.5px] leading-[1.6] text-[#4E5155]">
+                    {currentTab.description}
                   </p>
                 </div>
 
-                <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3 lg:max-w-xl">
-                  {DEMO_CREDENTIALS.map((cred) => {
-                    const isCopied = copiedField === cred.label;
-                    return (
-                      <button
-                        key={cred.label}
-                        type="button"
-                        onClick={() => handleCopy(cred.label, cred.value)}
-                        aria-label={`Copy ${cred.label}: ${cred.value}`}
-                        className="group flex flex-col items-start rounded-md border border-[#E5E2DC] bg-[#FAF9F6] px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-[#0F4C3A]/50 hover:bg-[#ECF3F0]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A]"
+                <div className="grid grid-cols-3 gap-4 border-t border-[#E6E0D6] pt-4 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+                  {[currentTab.summaryLeft, currentTab.summaryMid, currentTab.summaryRight].map(
+                    (s) => (
+                      <div key={s.label}>
+                        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#7A7D80]">
+                          {s.label}
+                        </div>
+                        <div className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#141413] tabular-nums sm:text-[18px]">
+                          {s.value}
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Window Subheader */}
+              <div className="flex items-center justify-between border-b border-[#F0ECE4] px-6 py-3 sm:px-9">
+                <span className="text-[12.5px] font-medium text-[#5B5F63]">
+                  {currentTab.windowTitle}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-[#0F4C3A]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0F4C3A]" />
+                  Live ledger preview
+                </span>
+              </div>
+
+              {/* Data-Dense Table */}
+              <div className="overflow-x-auto">
+                <div className="min-w-[600px]">
+                  <div className="grid grid-cols-12 gap-4 border-b border-[#F0ECE4] px-6 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#7A7D80] sm:px-9">
+                    <span className="col-span-5">{currentTab.columns[0]}</span>
+                    <span className="col-span-2">{currentTab.columns[1]}</span>
+                    <span className="col-span-3">{currentTab.columns[2]}</span>
+                    <span className="col-span-2 text-right">{currentTab.columns[3]}</span>
+                  </div>
+
+                  <div className="divide-y divide-[#F0ECE4]">
+                    {currentTab.rows.map((row) => (
+                      <div
+                        key={row.id}
+                        className="grid grid-cols-12 items-center gap-4 px-6 py-4 transition-colors hover:bg-[#FCFBF8] sm:px-9"
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#6B7076]">
-                            {cred.label}
-                          </span>
-                          {isCopied ? (
-                            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-[#0F4C3A]">
-                              <Check className="h-3 w-3" /> Copied
+                        <div className="col-span-5">
+                          <div className="text-[14px] font-semibold text-[#141413]">
+                            {row.primary}
+                          </div>
+                          <div className="mt-0.5 text-[12.5px] text-[#6B6E72]">
+                            {row.secondary}
+                          </div>
+                        </div>
+
+                        <div className="col-span-2 text-[13.5px] text-[#4E5155]">
+                          {row.site}
+                        </div>
+
+                        <div className="col-span-3">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-mono text-[13px] font-semibold text-[#141413] tabular-nums">
+                              {row.amount !== undefined ? formatMoney(row.amount) : row.metricValue}
                             </span>
-                          ) : (
-                            <Copy className="h-3 w-3 text-[#8E9399] transition-colors group-hover:text-[#0F4C3A]" />
+                            <span className="text-[11.5px] text-[#7A7D80] tabular-nums">
+                              {row.metricLabel}
+                            </span>
+                          </div>
+                          {row.progressPct !== undefined && (
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#ECE7DE]">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${BAR_FILL_STYLES[row.tone]}`}
+                                style={{ width: `${row.progressPct}%` }}
+                              />
+                            </div>
                           )}
                         </div>
-                        <span className="mt-1 truncate font-mono text-[12.5px] font-medium text-[#111315]">
-                          {cred.value}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
 
-                <Link
-                  to="/login"
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md bg-[#111315] px-4 py-2.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-[#26292E]"
+                        <div className="col-span-2 flex justify-end">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${STATUS_BADGE_STYLES[row.tone]}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_STYLES[row.tone]}`} />
+                            {row.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Full-Bleed Editorial Photograph Break with Subtle Parallax */}
+        <section
+          ref={editorialSectionRef}
+          className="relative h-[62vh] min-h-[420px] max-h-[680px] overflow-hidden bg-[#1D1B18]"
+        >
+          <div
+            ref={editorialBgRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 will-change-transform"
+            style={{ transform: 'translate3d(0, 0, 0) scale(1.12)' }}
+          >
+            <img
+              src="/images/editorial-director.jpg"
+              alt="Operations director walking through a sunlit architectural atrium"
+              className="h-full w-full object-cover object-[50%_22%]"
+            />
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#141413]/75 via-[#141413]/15 to-transparent"
+          />
+
+          <div className="relative z-10 mx-auto flex h-full max-w-6xl items-end px-5 pb-10 sm:px-8 sm:pb-14">
+            <div className="nex-reveal max-w-sm rounded-xl border border-white/20 bg-[#141413]/55 p-5 text-white backdrop-blur-md">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B8E1D0]">
+                Designed for calm execution
+              </p>
+              <p className="mt-2 text-[15px] leading-[1.55] text-white/92">
+                When finance, purchasing, and warehouse teams share the same live ledger,
+                Monday mornings stop starting with reconciliation fires.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Clean, Spacious Business Operations Chapters */}
+        <section id="operations" className="border-b border-[#E6E0D6] bg-[#FAF6EE] py-24 sm:py-32">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="nex-reveal max-w-3xl">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#0F4C3A]">
+                How teams run on NexERP
+              </p>
+              <h2 className="mt-4 text-[2.25rem] font-semibold leading-[1.06] tracking-[-0.035em] text-[#141413] sm:text-[3.25rem]">
+                Operational discipline without the enterprise clutter.
+              </h2>
+            </div>
+
+            <div className="mt-16 space-y-6">
+              {OPERATION_CHAPTERS.map((chapter, idx) => (
+                <article
+                  key={chapter.id}
+                  className="nex-reveal group grid gap-8 rounded-2xl border border-[#E6E0D6] bg-white p-7 transition-all duration-300 hover:border-[#0F4C3A]/35 hover:shadow-[0_18px_48px_-28px_rgba(20,20,19,0.18)] sm:p-10 lg:grid-cols-12 lg:items-center"
+                  style={{ transitionDelay: `${idx * 60}ms` }}
                 >
-                  Open sign-in
-                  <ArrowUpRight className="h-4 w-4" />
+                  <div className="lg:col-span-8">
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#0F4C3A]">
+                      {chapter.eyebrow}
+                    </p>
+                    <h3 className="mt-3 text-[1.6rem] font-semibold leading-[1.15] tracking-[-0.025em] text-[#141413] sm:text-[2rem]">
+                      {chapter.title}
+                    </h3>
+                    <p className="mt-3.5 max-w-[60ch] text-[15.5px] leading-[1.65] text-[#4E5155]">
+                      {chapter.summary}
+                    </p>
+
+                    <ul className="mt-6 space-y-2.5">
+                      {chapter.bullets.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2.5 text-[14.5px] text-[#2F3235]">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C3A]" />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="rounded-xl border border-[#ECE7DE] bg-[#FAF8F4] p-6 lg:col-span-4">
+                    <div className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-[#6B6E72]">
+                      {chapter.statLabel}
+                    </div>
+                    <div className="mt-2 text-[2.5rem] font-semibold leading-none tracking-[-0.04em] text-[#0F4C3A] tabular-nums">
+                      {chapter.statValue}
+                    </div>
+                    <p className="mt-4 border-t border-[#E6E0D6] pt-4 text-[13.5px] leading-[1.55] text-[#4E5155]">
+                      {chapter.note}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Deep Charcoal (#141413) Security & Governance Band */}
+        <section id="governance" className="bg-[#141413] py-24 text-white sm:py-32">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="nex-reveal max-w-3xl">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#8FD1B8]">
+                Governance &amp; Trust
+              </p>
+              <h2 className="mt-4 text-[2.25rem] font-semibold leading-[1.06] tracking-[-0.035em] text-white sm:text-[3.25rem]">
+                Quietly protected. Always accountable.
+              </h2>
+              <p className="mt-4 max-w-[56ch] text-[16px] leading-[1.6] text-white/70">
+                Built so owners can delegate daily operations across warehouses and teams
+                without losing sight of who changed what.
+              </p>
+            </div>
+
+            <div className="mt-14 grid gap-px overflow-hidden rounded-2xl border border-white/12 bg-white/12 md:grid-cols-3">
+              {GOVERNANCE_GUARANTEES.map((item, idx) => {
+                const Icon = GOVERNANCE_ICONS[item.id as keyof typeof GOVERNANCE_ICONS];
+                return (
+                  <div
+                    key={item.id}
+                    className="nex-reveal flex flex-col justify-between bg-[#1A1A19] p-8 transition-colors hover:bg-[#1F1F1E]"
+                    style={{ transitionDelay: `${idx * 80}ms` }}
+                  >
+                    <div>
+                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-[#8FD1B8]">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <h3 className="mt-6 text-[1.3rem] font-semibold tracking-[-0.02em] text-white">
+                        {item.title}
+                      </h3>
+                      <p className="mt-3 text-[14.5px] leading-[1.65] text-white/70">
+                        {item.summary}
+                      </p>
+                    </div>
+                    <p className="mt-8 border-t border-white/10 pt-4 text-[12px] font-medium uppercase tracking-[0.09em] text-[#8FD1B8]">
+                      {item.detail}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Smooth CSS Grid FAQ Accordion */}
+        <section id="faq" className="border-b border-[#E6E0D6] bg-[#FAF6EE] py-24 sm:py-28">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-12">
+            <div className="nex-reveal lg:col-span-4">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#0F4C3A]">
+                FAQ
+              </p>
+              <h2 className="mt-3 text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-[#141413]">
+                Common questions, straight answers.
+              </h2>
+              <p className="mt-3 text-[14.5px] leading-[1.6] text-[#4E5155]">
+                Everything you need to know about onboarding your warehouses, purchasing,
+                and finance workflows.
+              </p>
+            </div>
+
+            <div className="nex-reveal divide-y divide-[#DFD8CC] border-y border-[#DFD8CC] lg:col-span-8">
+              {FAQ_ENTRIES.map((item, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div key={item.q}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`faq-panel-${idx}`}
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 py-6 text-left text-[16px] font-medium text-[#141413] transition-colors hover:text-[#0F4C3A]"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-[#6B6E72] transition-transform duration-300 ${
+                          isOpen ? 'rotate-180 text-[#0F4C3A]' : ''
+                        }`}
+                      />
+                    </button>
+                    <div
+                      id={`faq-panel-${idx}`}
+                      data-open={isOpen}
+                      className="nex-accordion-body"
+                    >
+                      <div className="nex-accordion-inner">
+                        <p className="pb-6 pr-8 text-[15px] leading-[1.65] text-[#4E5155]">
+                          {item.a}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 8. Compact Click-to-Copy Demo Bar */}
+        <section className="bg-[#FAF6EE] py-14 sm:py-16">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="nex-reveal flex flex-col gap-6 rounded-2xl border border-[#DFD8CC] bg-white p-6 shadow-[0_12px_36px_-24px_rgba(20,20,19,0.14)] sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F4C3A]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0F4C3A] nex-pulse-dot" />
+                  <span>Explore live demo</span>
+                </div>
+                <p className="mt-1.5 text-[14.5px] text-[#4E5155]">
+                  Click any credential to copy and sign into our sample company right away.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {DEMO_SANDBOX_CREDENTIALS.map((cred) => {
+                  const copied = copiedField === cred.label;
+                  return (
+                    <button
+                      key={cred.label}
+                      type="button"
+                      onClick={() => handleCopy(cred.label, cred.value)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#E6E0D6] bg-[#FAF8F4] px-3.5 py-2 text-left transition-all hover:border-[#0F4C3A] active:scale-[0.98]"
+                    >
+                      <span className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#7A7D80]">
+                        {cred.label}
+                      </span>
+                      <span className="font-mono text-[12.5px] font-semibold text-[#141413]">
+                        {cred.value}
+                      </span>
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5 text-[#0F4C3A]" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-[#7A7D80]" />
+                      )}
+                    </button>
+                  );
+                })}
+                <Link
+                  to={user ? '/app' : '/login'}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0F4C3A] px-5 py-2.5 text-[13.5px] font-medium text-white transition-all hover:bg-[#0B3A2C] active:scale-[0.98]"
+                >
+                  {user ? 'Open app' : 'Sign in'}
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </div>
@@ -1242,34 +916,92 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="relative z-10 py-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center sm:px-8">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-            <Link to="/" className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[#111315]">
-              <BrandMark size={20} />
-              <span>NexERP</span>
-            </Link>
-            <span className="hidden text-[#D4D0C7] sm:inline">|</span>
-            <p className="text-[13px] text-[#6B7076]">
-              Multi-tenant operations ERP for inventory, procurement, sales &amp; invoicing.
-            </p>
+      {/* 9. Dramatic Giant Cropped Wordmark + Clean #141413 Footer */}
+      <footer className="overflow-hidden bg-[#141413] text-white">
+        <div className="mx-auto max-w-6xl px-5 pt-14 sm:px-8 sm:pt-16">
+          <div className="flex flex-col gap-10 border-b border-white/12 pb-12 md:flex-row md:items-start md:justify-between">
+            <div className="max-w-sm">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.02em] text-white"
+              >
+                <BrandMark size={22} className="text-[#8FD1B8]" />
+                <span>NexERP</span>
+              </Link>
+              <p className="mt-3 text-[14px] leading-[1.6] text-white/60">
+                Calm, dependable operations and billing for growing businesses running real
+                inventory across real warehouses.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-x-14 gap-y-8 text-[13.5px]">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                  Platform
+                </div>
+                <ul className="mt-3 space-y-2.5 text-white/75">
+                  <li>
+                    <a href="#product" className="transition-colors hover:text-white">
+                      Product tour
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#operations" className="transition-colors hover:text-white">
+                      Operations
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#governance" className="transition-colors hover:text-white">
+                      Governance
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#faq" className="transition-colors hover:text-white">
+                      FAQ
+                    </a>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                  Workspace
+                </div>
+                <ul className="mt-3 space-y-2.5 text-white/75">
+                  <li>
+                    <Link to="/login" className="transition-colors hover:text-white">
+                      Sign in
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/register" className="transition-colors hover:text-white">
+                      Create organization
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/app" className="transition-colors hover:text-white">
+                      Open app
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-[13px] font-medium text-[#4B5056]">
-            <Link to="/login" className="transition-colors hover:text-[#111315]">
-              Sign in
-            </Link>
-            <Link to="/register" className="transition-colors hover:text-[#111315]">
-              Register
-            </Link>
-            <Link to="/app" className="transition-colors hover:text-[#111315]">
-              Workspace
-            </Link>
-            <span className="font-mono text-[11.5px] font-normal text-[#6B7076]">
-              © 2026 NexERP
-            </span>
+          <div className="flex flex-col items-start justify-between gap-2 pt-6 text-[12px] text-white/45 sm:flex-row sm:items-center">
+            <span>© {new Date().getFullYear()} NexERP. All rights reserved.</span>
+            <span>Clarity on every shelf · Confidence on every order</span>
           </div>
+        </div>
+
+        {/* Dramatic Giant Cropped Wordmark */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none overflow-hidden pt-4 text-center"
+        >
+          <span className="block translate-y-[22%] font-[var(--font-display)] text-[24vw] font-bold leading-[0.8] tracking-[-0.055em] text-white/[0.06] sm:text-[21vw]">
+            NexERP
+          </span>
         </div>
       </footer>
     </div>

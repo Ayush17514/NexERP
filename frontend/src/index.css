@@ -56,3 +56,99 @@
   background-image: radial-gradient(rgba(17, 19, 21, 0.03) 0.75px, transparent 0.75px);
   background-size: 14px 14px;
 }
+
+/* Signature NexERP motion primitives (GPU-composited, reduced-motion safe) */
+@keyframes nex-flow-dash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+@keyframes nex-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nex-pulse-soft {
+  0%, 100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.4);
+  }
+}
+
+@keyframes nex-slide-fade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nex-flow-line {
+  stroke-dasharray: 5 7;
+  animation: nex-flow-dash 1.8s linear infinite;
+}
+
+.nex-reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nex-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.nex-panel-enter {
+  animation: nex-slide-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nex-pulse-dot {
+  animation: nex-pulse-soft 2.2s ease-in-out infinite;
+}
+
+.nex-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nex-accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.nex-accordion-inner {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nex-flow-line,
+  .nex-pulse-dot,
+  .nex-panel-enter {
+    animation: none;
+  }
+  .nex-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .nex-accordion-body {
+    transition: none;
+  }
+}
