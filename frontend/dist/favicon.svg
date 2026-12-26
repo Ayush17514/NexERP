@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="#111315" stroke="#272A2E" />
-  <g transform="translate(4, 4)">
-    {/* Simplified 3-plane isometric mark with widened seams for razor-sharp 16x16 tab clarity */}
-    <polygon points="12,2.0 19.5,6.33 12,10.66 4.5,6.33" fill="#FFFFFF" />
-    <polygon points="3.3,8.1 10.8,12.43 10.8,21.3 3.3,16.97" fill="#FFFFFF" fill-opacity="0.8" />
-    <polygon points="13.2,12.43 20.7,8.1 20.7,16.97 13.2,21.3" fill="#FFFFFF" fill-opacity="0.56" />
-  </g>
-</svg>
