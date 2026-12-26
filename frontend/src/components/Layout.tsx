@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Blocks,
   Boxes,
@@ -42,6 +42,7 @@ const navItems = [
 export function Layout() {
   const { user, tenantName, logout, hasPermission, hasModule } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = () => {
@@ -168,7 +169,7 @@ export function Layout() {
         </header>
 
         <main className="flex-1 overflow-auto p-5 sm:p-8 lg:p-10">
-          <div className="mx-auto max-w-6xl">
+          <div key={location.pathname} className="nex-route-view mx-auto max-w-6xl">
             <Outlet />
           </div>
         </main>
