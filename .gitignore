@@ -1,0 +1,5 @@
+.env
+.env.local
+render.env
+*.env
+!.env.example
