@@ -3,6 +3,7 @@ package com.nexerp.platform.billing.controller;
 import com.nexerp.common.exception.UnauthorizedException;
 import com.nexerp.platform.billing.dto.BillingDtos.*;
 import com.nexerp.platform.billing.service.BillingService;
+import com.nexerp.platform.billing.service.CashfreePaymentService;
 import com.nexerp.platform.billing.service.StripeCheckoutService;
 import com.nexerp.platform.notification.service.EmailService;
 import com.nexerp.platform.security.AuthenticatedUser;
@@ -30,6 +31,7 @@ public class BillingController {
 
     private final BillingService billingService;
     private final StripeCheckoutService stripeCheckoutService;
+    private final CashfreePaymentService cashfreePaymentService;
     private final EmailService emailService;
     private final ObjectMapper objectMapper;
     private final String webhookSecret;
@@ -38,12 +40,14 @@ public class BillingController {
     public BillingController(
         BillingService billingService,
         StripeCheckoutService stripeCheckoutService,
+        CashfreePaymentService cashfreePaymentService,
         EmailService emailService,
         ObjectMapper objectMapper,
         @Value("${nexerp.billing.webhook-secret:}") String webhookSecret
     ) {
         this.billingService = billingService;
         this.stripeCheckoutService = stripeCheckoutService;
+        this.cashfreePaymentService = cashfreePaymentService;
         this.emailService = emailService;
         this.objectMapper = objectMapper;
         this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
@@ -54,16 +58,70 @@ public class BillingController {
         ObjectMapper objectMapper,
         String webhookSecret
     ) {
-        this(billingService, null, null, objectMapper, webhookSecret);
+        this(billingService, null, null, null, objectMapper, webhookSecret);
     }
 
     @GetMapping("/capabilities")
-    public Map<String, Boolean> capabilities() {
+    public Map<String, Object> capabilities() {
         return Map.of(
             "stripeLive", stripeCheckoutService != null && stripeCheckoutService.isLive(),
+            "cashfreeLive", cashfreePaymentService != null && cashfreePaymentService.isLive(),
+            "cashfreeEnv", cashfreePaymentService != null ? cashfreePaymentService.getEnvironment() : "sandbox",
             "razorpayLive", false,
             "emailLive", emailService != null && emailService.isLive()
         );
+    }
+
+    public record CashfreeOrderRequest(
+        String billingCycle,
+        String customerPhone,
+        String customerName
+    ) {}
+
+    @PostMapping("/cashfree/create-order")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> createCashfreeOrder(
+        @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestBody(required = false) CashfreeOrderRequest request
+    ) {
+        if (cashfreePaymentService == null || !cashfreePaymentService.isLive()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "configured", false,
+                "message", "Cashfree is not configured on the server yet. Set NEXERP_CASHFREE_APP_ID and NEXERP_CASHFREE_SECRET_KEY."
+            ));
+        }
+        SubscriptionDetailsResponse details = billingService.getDetails(user.tenantId());
+        boolean isAnnual = request != null && "ANNUAL".equalsIgnoreCase(request.billingCycle());
+        java.math.BigDecimal usdAmount = isAnnual ? details.effectiveAnnualTotal() : details.monthlyTotal();
+        java.math.BigDecimal rate = switch (details.currency().toUpperCase()) {
+            case "INR" -> new java.math.BigDecimal("85.00");
+            case "EUR" -> new java.math.BigDecimal("0.92");
+            case "GBP" -> new java.math.BigDecimal("0.79");
+            default -> java.math.BigDecimal.ONE;
+        };
+        java.math.BigDecimal amount = usdAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        var order = cashfreePaymentService.createOrder(
+            user.tenantId().toString(),
+            user.email(),
+            request != null ? request.customerPhone() : null,
+            request != null ? request.customerName() : user.email(),
+            amount,
+            details.currency()
+        );
+        if (order.isEmpty()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_GATEWAY).body(Map.of(
+                "configured", true,
+                "message", "Could not create Cashfree payment order. Please verify your Cashfree credentials."
+            ));
+        }
+        return ResponseEntity.ok(Map.of(
+            "configured", true,
+            "orderId", order.get().orderId(),
+            "paymentSessionId", order.get().paymentSessionId(),
+            "environment", order.get().environment(),
+            "amount", amount,
+            "currency", details.currency()
+        ));
     }
 
     @PostMapping("/checkout-session")

@@ -6,70 +6,58 @@ import { BrandMark } from '../components/BrandMark';
 
 const RIBBON_MODULES = [
   {
-    num: '01',
     title: 'Inventory',
     price: '$19 / mo',
-    tag: 'OPTIMISTIC LOCKING',
-    desc: 'SKU catalogs, categories, stock movements, and automated reorder alerts across every bay.',
-    meta: 'REAL-TIME BALANCES',
+    desc: 'Track SKUs, categories, stock movements, and low-stock alerts in real time—no spreadsheet mismatches.',
+    meta: 'LIVE STOCK ACCURACY',
   },
   {
-    num: '02',
     title: 'Warehouses',
     price: '$15 / mo',
-    tag: 'ATOMIC TRANSFERS',
-    desc: 'Track physical, reserved, and available inventory across unlimited regional facilities.',
-    meta: 'ZERO OVERSELLING',
+    desc: 'See physical, reserved, and available units across every facility and move stock between hubs in one step.',
+    meta: 'NO OVERSELLING',
   },
   {
-    num: '03',
+    title: 'Procurement',
+    price: '$24 / mo',
+    desc: 'Manage vendors, purchase orders, approvals, and goods receipts that update warehouse stock immediately.',
+    meta: 'PO → RECEIVED',
+  },
+  {
     title: 'Sales & Invoicing',
     price: '$24 / mo',
-    tag: 'GAPLESS SEQUENCES',
-    desc: 'Approval workflows, automatic stock reservation, tax math, and printable PDF invoices.',
+    desc: 'Approve orders, auto-reserve stock, apply tax and discounts, and send clean printable PDF invoices.',
     meta: 'SO → INV → PAID',
   },
   {
-    num: '04',
     title: 'Accounting & GL',
     price: '$29 / mo',
-    tag: 'DOUBLE-ENTRY',
-    desc: 'Standard Chart of Accounts, balanced journals, live Trial Balance, P&L, and credit notes.',
-    meta: 'DR = CR ENFORCED',
+    desc: 'Ready-made Chart of Accounts, balanced journals, live Trial Balance, Profit & Loss, and credit notes.',
+    meta: 'DEBITS = CREDITS',
   },
   {
-    num: '05',
-    title: 'CRM Pipeline',
+    title: 'CRM, HR & API',
     price: '$19 / mo',
-    tag: 'REVENUE FORECAST',
-    desc: 'Structured lead intake, deal stage progression, and open versus won opportunity totals.',
-    meta: 'NEW → WON',
-  },
-  {
-    num: '06',
-    title: 'HR & Automation',
-    price: '$22 / mo',
-    tag: 'API & WEBHOOKS',
-    desc: 'Employee directory, leave approvals, HMAC-signed outbound webhooks, and scoped API keys.',
-    meta: 'EVENT-DRIVEN',
+    desc: 'Pipeline tracking, employee records, leave approvals, webhooks, and scoped API keys on the same database.',
+    meta: 'READY TO INTEGRATE',
   },
 ];
 
 const SPECIFICATIONS = [
   {
-    label: '01 · ISOLATION',
-    title: 'Composite Tenant Keys',
-    copy: 'Every row across PostgreSQL enforces (tenant_id, id) foreign keys beneath fail-closed RBAC and live subscription checks.',
+    label: '01 · PRIVACY',
+    title: 'Private By Architecture',
+    copy: 'Every organization is strictly isolated from every other—your data, users, and permissions never cross boundaries.',
   },
   {
-    label: '02 · PRECISION',
-    title: 'Gapless Financial Ledgers',
-    copy: 'Sequential numbering for SO, INV, PO, JE, CN, and LD documents paired with strict balanced debit/credit posting.',
+    label: '02 · TRUST',
+    title: 'Audit-Ready Books',
+    copy: 'Every order, invoice, purchase, and journal entry stays sequential, balanced, and permanently traceable.',
   },
   {
-    label: '03 · MODULARITY',
-    title: 'Pay-Per-Module Pricing',
-    copy: 'Start with Platform Core at $0 and activate only the apps your teams operate—dependencies resolve automatically.',
+    label: '03 · FREEDOM',
+    title: 'Pay Only For What You Run',
+    copy: 'Start with Platform Core at $0 and switch modules on or off anytime—dependencies resolve automatically.',
   },
 ];
 
@@ -95,8 +83,9 @@ export function LandingPage() {
         const rect = plateRef.current.getBoundingClientRect();
         const vh = window.innerHeight || 1;
         const pct = Math.min(1, Math.max(0, 1 - rect.top / (vh + rect.height)));
-        const scale = 1.02 + pct * 0.09;
-        plateRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+        const translateY = (0.5 - pct) * 20;
+        const scale = 1.02 - Math.abs(pct - 0.5) * 0.02;
+        plateRef.current.style.transform = `translate3d(0, ${translateY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
       }
 
       if (ribbonSectionRef.current) {
@@ -156,10 +145,12 @@ export function LandingPage() {
             <span>NexERP</span>
           </Link>
 
-          <nav className="hidden items-center gap-8 font-mono text-[11px] uppercase tracking-[0.14em] text-[#4B5056] md:flex">
-            <a href="#ribbon" className="transition hover:text-[#0E0F10]">01 · Modules</a>
-            <a href="#plate" className="transition hover:text-[#0E0F10]">02 · Floor</a>
-            <a href="#specs" className="transition hover:text-[#0E0F10]">03 · Architecture</a>
+          <nav aria-label="Primary navigation" className="hidden items-center gap-8 text-[13px] font-medium text-[#4B5056] md:flex">
+            <a href="#top" className="transition hover:text-[#0E0F10]">Home</a>
+            <a href="#ribbon" className="transition hover:text-[#0E0F10]">Pricing</a>
+            <a href="#plate" className="transition hover:text-[#0E0F10]">Workspace</a>
+            <a href="#specs" className="transition hover:text-[#0E0F10]">Architecture</a>
+            <a href="#contact" className="transition hover:text-[#0E0F10]">Contact</a>
           </nav>
 
           <div className="flex items-center gap-4">
@@ -194,27 +185,27 @@ export function LandingPage() {
 
       <main>
         {/* 1. MONUMENTAL EDGE-TO-EDGE SWISS HERO */}
-        <section className="mx-auto max-w-[1440px] px-5 pt-24 pb-14 sm:px-10 sm:pt-24 sm:pb-20">
+        <section id="top" className="mx-auto max-w-[1440px] px-5 pt-24 pb-14 sm:px-10 sm:pt-24 sm:pb-20">
           <h1 className="mt-4 font-display text-[clamp(3rem,8.4vw,7.6rem)] font-medium leading-[0.88] tracking-[-0.05em] text-[#0E0F10]">
-            Enterprise
+            Make
             <br />
-            operations,
+            business operations,
             <br />
-            <span className="text-[#0F4C3A]">quietly exact.</span>
+            <span className="text-[#0F4C3A]">feel effortless.</span>
           </h1>
 
           <div className="mt-8 grid grid-cols-1 gap-8 border-t border-[#0E0F10]/20 pt-7 lg:grid-cols-12">
             <div className="flex flex-col justify-start lg:col-span-4">
               <p className="max-w-sm text-[15.5px] leading-[1.6] text-[#35393E]">
-                One shared ledger connecting inventory, warehouses, procurement, sales, invoicing,
-                accounting, CRM, and HR—priced transparently module by module.
+                One shared system for inventory, warehouses, purchasing, sales, invoicing,
+                accounting, CRM, and HR—so you only pay for the modules your team actually uses.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <Link
                   to="/register"
                   className="inline-flex items-center gap-2 bg-[#0F4C3A] px-6 py-3.5 text-sm font-medium text-white transition hover:bg-[#0B3A2C]"
                 >
-                  Create organization <ArrowRight className="h-4 w-4" />
+                  Start 14-day free trial <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#ribbon"
@@ -225,7 +216,7 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Clean Architectural Photo Diptych */}
+            {/* Clean Architectural Photo Diptych 
             <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:col-span-8">
               <div>
                 <div className="aspect-[4/3] overflow-hidden border border-[#0E0F10]/15 bg-[#EAE6DC]">
@@ -245,7 +236,7 @@ export function LandingPage() {
                   />
                 </div>
               </div>
-            </div>
+            </div>*/}
           </div>
         </section>
 
@@ -254,15 +245,9 @@ export function LandingPage() {
           <div className="sticky top-0 flex h-screen flex-col justify-center overflow-hidden">
             <div className="mx-auto mb-10 flex w-full max-w-[1440px] items-end justify-between px-5 sm:px-10">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#7EC4AC]">
-                  App Store Modularity
-                </p>
                 <h2 className="mt-2 font-display text-3xl font-medium tracking-[-0.03em] sm:text-5xl">
-                  Six modules. One database.
+                  Start with one. Add the rest as you grow.
                 </h2>
-              </div>
-              <div className="hidden font-mono text-xs tabular-nums text-[#A8ADB3] sm:block">
-                SCROLL → {String(Math.round(ribbonProgress * 100)).padStart(3, '0')}%
               </div>
             </div>
 
@@ -271,15 +256,14 @@ export function LandingPage() {
                 className="flex gap-6 px-5 transition-transform duration-100 ease-out will-change-transform sm:px-10"
                 style={{ transform: `translate3d(-${ribbonTranslatePct.toFixed(2)}%, 0, 0)` }}
               >
-                {RIBBON_MODULES.map((m) => (
+                {RIBBON_MODULES.map((m, idx) => (
                   <article
-                    key={m.num}
+                    key={m.title}
                     className="flex h-[340px] w-[300px] shrink-0 flex-col justify-between border border-white/15 bg-[#151719] p-7 sm:h-[380px] sm:w-[380px]"
                   >
                     <div>
                       <div className="flex items-center justify-between font-mono text-[11px] text-[#7EC4AC]">
-                        <span>{m.num}</span>
-                        <span>{m.tag}</span>
+                        <span>{String(idx + 1).padStart(2, '0')}</span>
                       </div>
                       <h3 className="mt-6 font-display text-3xl font-medium tracking-[-0.03em] text-white">
                         {m.title}
@@ -297,20 +281,84 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 3. FULL-BLEED EDITORIAL PHOTO PLATE */}
+        {/* 3. EDITORIAL MONOGRAPH DASHBOARD PLATE */}
         <section id="plate" className="mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-28">
-          <div className="overflow-hidden border border-[#0E0F10]/20 bg-[#EAE6DC]">
-            <div ref={plateRef} className="aspect-[16/8] w-full will-change-transform">
-              <img
-                src="/images/nexerp-swiss-aisle.jpg"
-                alt="High-bay warehouse aisle managed by NexERP"
-                className="h-full w-full object-cover object-center"
-              />
+          {/* Editorial Header Row */}
+          <div className="nex-reveal mono-reveal grid grid-cols-1 gap-6 border-t border-[#0E0F10]/20 pt-8 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <h2 className="mt-3 font-display text-[clamp(2rem,4.2vw,3.4rem)] font-medium leading-[1.02] tracking-[-0.035em] text-[#0E0F10]">
+                One floor. Every number live.
+              </h2>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 font-mono text-[11px] uppercase tracking-[0.12em] text-[#4B5056]">
-            <span>Plate 03 — Atomic Stock Transfer &amp; GL Synchronization</span>
-            <span className="text-[#0F4C3A]">DR = CR · Verified Continuous Ledger</span>
+
+          {/* Asymmetric 12-Column Monograph Spread */}
+          <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch lg:gap-0">
+            {/* Elevated Architectural Mat with Registration Ticks */}
+            <div className="nex-reveal mono-reveal relative lg:col-span-9 lg:pr-10">
+              <div className="relative border border-[#0E0F10]/15 bg-[#ECE8DF] p-4 sm:p-7">
+                {/* Corner print registration ticks */}
+                <span aria-hidden="true" className="pointer-events-none absolute -top-2.5 -left-2.5 h-5 w-5 border-t border-l border-[#0E0F10]/45" />
+                <span aria-hidden="true" className="pointer-events-none absolute -top-2.5 -right-2.5 h-5 w-5 border-t border-r border-[#0E0F10]/45" />
+                <span aria-hidden="true" className="pointer-events-none absolute -bottom-2.5 -left-2.5 h-5 w-5 border-b border-l border-[#0E0F10]/45" />
+                <span aria-hidden="true" className="pointer-events-none absolute -bottom-2.5 -right-2.5 h-5 w-5 border-b border-r border-[#0E0F10]/45" />
+
+                {/* Subtle Plate Index Bar (no browser chrome / dots) */}
+                <div className="mb-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[#5B6066]">
+                  <span>Operational Dashboard</span>
+                  <span className="hidden sm:inline">Live Tenant View</span>
+                </div>
+
+                {/* Screenshot Container */}
+                <div className="overflow-hidden border border-[#0E0F10]/15 bg-white shadow-[0_24px_56px_-22px_rgba(14,15,16,0.22),0_2px_8px_-2px_rgba(14,15,16,0.08)]">
+                  <div ref={plateRef} className="w-full will-change-transform">
+                    <img
+                      src="/images/nexerp-dashboard-preview.png"
+                      alt="NexERP operational dashboard showing modular navigation, open receivables, and low-stock alerts"
+                      className="block h-auto w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Restrained Swiss Margin Callouts */}
+            <aside className="flex flex-col justify-between border-t border-[#0E0F10]/15 pt-8 lg:col-span-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+              <div className="flex flex-col divide-y divide-[#0E0F10]/15">
+                <div className="nex-reveal mono-reveal pb-6" style={{ transitionDelay: '60ms' }}>
+                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">
+                    <span className="inline-block h-px w-4 bg-[#0F4C3A]" aria-hidden="true" />
+                    <span>01 · Modular Navigation</span>
+                  </div>
+                  <p className="mt-2.5 text-[13.5px] leading-[1.6] text-[#4B5056]">
+                    Left rail exposes only active modules—Inventory, Warehouses, Procurement,
+                    Orders, Accounting, CRM, and HR—scoped by RBAC.
+                  </p>
+                </div>
+
+                <div className="nex-reveal mono-reveal py-6" style={{ transitionDelay: '120ms' }}>
+                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">
+                    <span className="inline-block h-px w-4 bg-[#0F4C3A]" aria-hidden="true" />
+                    <span>02 · Open Receivables</span>
+                  </div>
+                  <p className="mt-2.5 text-[13.5px] leading-[1.6] text-[#4B5056]">
+                    Top KPI strip surfaces active SKUs, seats, sales orders, and live issued or
+                    partially paid receivables in one glance.
+                  </p>
+                </div>
+
+                <div className="nex-reveal mono-reveal pt-6" style={{ transitionDelay: '180ms' }}>
+                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">
+                    <span className="inline-block h-px w-4 bg-[#0F4C3A]" aria-hidden="true" />
+                    <span>03 · Low-Stock Alerts</span>
+                  </div>
+                  <p className="mt-2.5 text-[13.5px] leading-[1.6] text-[#4B5056]">
+                    Ranked shortfall ledger flags SKU health, warehouse code, available units, and
+                    exact reorder deficit before stockouts hit.
+                  </p>
+                </div>
+              </div>
+            </aside>
           </div>
         </section>
 
@@ -318,8 +366,11 @@ export function LandingPage() {
         <section id="specs" className="border-t border-[#0E0F10] bg-[#F5F2EB] py-20 sm:py-28">
           <div className="mx-auto max-w-[1440px] px-5 sm:px-10">
             <h2 className="nex-reveal mono-reveal max-w-4xl font-display text-[clamp(2.2rem,5vw,4.4rem)] font-medium leading-[1.0] tracking-[-0.04em] text-[#0E0F10]">
-              Built on one shared PostgreSQL ledger.
+              Stop paying for modules you never open.
             </h2>
+            <p className="mt-4 max-w-2xl text-[16px] leading-[1.6] text-[#4B5056]">
+              Replace bloated monoliths and disconnected spreadsheets with one secure, growing workspace built on a single source of truth.
+            </p>
 
             <div className="mt-14 grid grid-cols-1 divide-y divide-[#0E0F10]/20 border-y border-[#0E0F10]/20 md:grid-cols-3 md:divide-x md:divide-y-0">
               {SPECIFICATIONS.map((s, idx) => (
@@ -343,16 +394,16 @@ export function LandingPage() {
         <section className="border-t border-[#0E0F10] bg-[#0F4C3A] px-5 py-24 text-[#F5F2EB] sm:px-10 sm:py-32">
           <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-10 lg:flex-row lg:items-end">
             <h2 className="nex-reveal mono-reveal font-display text-[clamp(2.6rem,6vw,5.4rem)] font-medium leading-[0.94] tracking-[-0.045em]">
-              Start with what
+              Start free for
               <br />
-              you need today.
+              14 days today.
             </h2>
             <div className="flex flex-wrap gap-4">
               <Link
                 to="/register"
                 className="inline-flex items-center gap-2 bg-[#F5F2EB] px-7 py-4 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#0E0F10] transition hover:bg-white"
               >
-                Create workspace <ArrowRight className="h-4 w-4" />
+                Pick your modules <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/login"
@@ -365,13 +416,50 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-[#0E0F10] bg-[#F5F2EB] px-5 py-6 sm:px-10">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 font-mono text-[11px] uppercase tracking-[0.1em] text-[#4B5056]">
-          <div className="flex items-center gap-2 text-[#0E0F10]">
-            <BrandMark size={16} />
-            <span>NexERP</span>
+      <footer id="contact" className="border-t border-[#0E0F10] bg-[#F5F2EB] px-5 pt-14 pb-8 sm:px-10">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="grid grid-cols-1 gap-10 pb-12 sm:grid-cols-12">
+            <div className="sm:col-span-5">
+              <div className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em] text-[#0E0F10]">
+                <BrandMark size={18} />
+                <span>NexERP</span>
+              </div>
+              <p className="mt-3 max-w-sm text-[14px] leading-[1.6] text-[#4B5056]">
+                A modular, multi-tenant cloud ERP built on one shared ledger. Start with the apps your team uses today and expand without migrating systems.
+              </p>
+            </div>
+
+            <div className="sm:col-span-3">
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">Platform</p>
+              <ul className="mt-4 space-y-2.5 text-[13.5px] text-[#4B5056]">
+                <li><a href="#ribbon" className="transition hover:text-[#0E0F10]">Pricing</a></li>
+                <li><a href="#plate" className="transition hover:text-[#0E0F10]">Live Workspace</a></li>
+                <li><a href="#specs" className="transition hover:text-[#0E0F10]">Architecture</a></li>
+                <li><Link to="/register" className="transition hover:text-[#0E0F10]">Start 14-day free trial</Link></li>
+              </ul>
+            </div>
+
+            <div className="sm:col-span-4">
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">Contact</p>
+              <ul className="mt-4 space-y-2.5 text-[13.5px] text-[#4B5056]">
+                <li>
+                  <a href="mailto:hello@nexerp.app" className="transition hover:text-[#0E0F10]">
+                    hello@nexerp.app
+                  </a>
+                </li>
+                <li>
+                  <a href="mailto:sales@nexerp.app" className="transition hover:text-[#0E0F10]">
+                    sales@nexerp.app — Enterprise onboarding
+                  </a>
+                </li>
+                <li className="font-mono text-[11.5px] text-[#6B7076]">Mon–Fri · 09:00–18:00 IST</li>
+              </ul>
+            </div>
           </div>
-          <span>Multi-Tenant Modular Cloud ERP · © 2026</span>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#0E0F10]/15 pt-6 font-mono text-[11px] uppercase tracking-[0.1em] text-[#4B5056]">
+            <span>© 2026 NexERP. All rights reserved.</span>
+          </div>
         </div>
       </footer>
     </div>

@@ -33,6 +33,9 @@ nexerp:
   billing:
     webhook-secret: ${NEXERP_BILLING_WEBHOOK_SECRET}
     stripe-secret-key: ${NEXERP_STRIPE_SECRET_KEY:}
+    cashfree-app-id: ${NEXERP_CASHFREE_APP_ID:}
+    cashfree-secret-key: ${NEXERP_CASHFREE_SECRET_KEY:}
+    cashfree-env: ${NEXERP_CASHFREE_ENV:sandbox}
   email:
     resend-api-key: ${NEXERP_RESEND_API_KEY:}
     from: ${NEXERP_EMAIL_FROM:NexERP <noreply@nexerp.app>}
