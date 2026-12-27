@@ -3,7 +3,7 @@ import { Blocks, Check, CreditCard, Lock, Receipt } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatMoney } from '../utils/currency';
+import { formatUsdInCurrency } from '../utils/currency';
 import type { TenantSubscriptionSummary } from '../types';
 
 type BillingCycle = 'MONTHLY' | 'ANNUAL';
@@ -161,7 +161,7 @@ export function ModulesPage() {
               Estimated Monthly ({summary.activeCount} active)
             </div>
             <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-[#0F4C3A]">
-              {formatMoney(summary.estimatedMonthlyTotal, summary.currency)}
+              {formatUsdInCurrency(summary.estimatedMonthlyTotal, summary.currency)}
               <span className="text-xs font-normal text-[#6B7076]">/mo</span>
             </div>
           </div>
@@ -243,7 +243,7 @@ export function ModulesPage() {
                 >
                   {billingBusy
                     ? 'Processing...'
-                    : `${provider === 'STRIPE' && capabilities.stripeLive ? 'Pay' : 'Simulate'} ${formatMoney(
+                    : `${provider === 'STRIPE' && capabilities.stripeLive ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
                         cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
                         subscription.currency
                       )}`}
@@ -284,7 +284,7 @@ export function ModulesPage() {
                   </div>
                   <div className="text-right">
                     <div className="font-mono text-base font-semibold tabular-nums text-[#111315]">
-                      {mod.monthlyPrice === 0 ? 'Free' : formatMoney(mod.monthlyPrice, summary.currency)}
+                      {mod.monthlyPrice === 0 ? 'Free' : formatUsdInCurrency(mod.monthlyPrice, summary.currency)}
                     </div>
                     {mod.monthlyPrice > 0 && (
                       <div className="font-mono text-[10px] text-[#6B7076]">per month</div>
@@ -372,7 +372,7 @@ export function ModulesPage() {
                   <td className="px-5 py-2.5 text-[#4B5056]">{inv.description}</td>
                   <td className="px-5 py-2.5 font-mono text-[#6B7076]">{inv.provider}</td>
                   <td className="px-5 py-2.5 text-right font-mono font-medium text-[#111315]">
-                    {formatMoney(inv.amount, inv.currency)}
+                    {formatUsdInCurrency(inv.amount, inv.currency)}
                   </td>
                   <td className="px-5 py-2.5">
                     <span className="rounded bg-[#ECF3F0] px-2 py-0.5 font-mono text-[10px] text-[#0F4C3A]">
