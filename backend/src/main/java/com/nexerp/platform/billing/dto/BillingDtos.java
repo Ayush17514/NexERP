@@ -31,7 +31,10 @@ public final class BillingDtos {
         BillingInvoice.Status status,
         String externalReference,
         OffsetDateTime issuedAt,
-        OffsetDateTime paidAt
+        OffsetDateTime paidAt,
+        OffsetDateTime dueDate,
+        OffsetDateTime periodStart,
+        OffsetDateTime periodEnd
     ) {
         public static BillingInvoiceItem from(BillingInvoice inv) {
             return new BillingInvoiceItem(
@@ -45,7 +48,10 @@ public final class BillingDtos {
                 inv.getStatus(),
                 inv.getExternalReference(),
                 inv.getIssuedAt(),
-                inv.getPaidAt()
+                inv.getPaidAt(),
+                inv.getDueDate(),
+                inv.getPeriodStart(),
+                inv.getPeriodEnd()
             );
         }
     }
@@ -61,6 +67,7 @@ public final class BillingDtos {
         OffsetDateTime currentPeriodEnd,
         OffsetDateTime canceledAt,
         String externalSubscriptionId,
+        BillingInvoiceItem pendingBill,
         List<BillingInvoiceItem> invoices
     ) {}
 

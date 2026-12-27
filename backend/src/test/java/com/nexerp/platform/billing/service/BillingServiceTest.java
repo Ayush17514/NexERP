@@ -12,6 +12,7 @@ import com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle;
 import com.nexerp.platform.billing.entity.TenantSubscription.Provider;
 import com.nexerp.platform.billing.entity.TenantSubscription.Status;
 import com.nexerp.platform.billing.repository.BillingInvoiceRepository;
+import com.nexerp.platform.billing.repository.PaymentTransactionRepository;
 import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
 import com.nexerp.platform.module.dto.ModuleDtos.TenantSubscriptionSummary;
 import com.nexerp.platform.module.service.ModuleSubscriptionService;
@@ -41,6 +42,7 @@ class BillingServiceTest {
 
     @Mock TenantSubscriptionRepository subscriptionRepository;
     @Mock BillingInvoiceRepository invoiceRepository;
+    @Mock PaymentTransactionRepository paymentTransactionRepository;
     @Mock TenantRepository tenantRepository;
     @Mock ModuleSubscriptionService moduleSubscriptionService;
     @Mock DocumentSequenceService sequenceService;
@@ -65,7 +67,9 @@ class BillingServiceTest {
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(moduleSubscriptionService.getSubscriptionSummary(tenantId))
             .thenReturn(new TenantSubscriptionSummary("USD", new BigDecimal("100.00"), 4, List.of()));
+        when(subscriptionRepository.findByTenantIdForUpdate(tenantId)).thenReturn(Optional.empty());
         when(subscriptionRepository.findByTenant_Id(tenantId)).thenReturn(Optional.empty());
+        when(invoiceRepository.findOpenByTenantIdForUpdate(tenantId)).thenReturn(Optional.empty());
         when(subscriptionRepository.save(any(TenantSubscription.class))).thenAnswer(inv -> {
             TenantSubscription s = inv.getArgument(0);
             try { setId(s, UUID.randomUUID()); } catch (Exception ex) { throw new RuntimeException(ex); }

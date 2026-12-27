@@ -28,6 +28,10 @@ interface BillingInvoiceItem {
   amount: number;
   status: string;
   issuedAt: string;
+  paidAt: string | null;
+  dueDate: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
 }
 
 interface SubscriptionDetails {
@@ -40,6 +44,7 @@ interface SubscriptionDetails {
   trialEndsAt: string | null;
   currentPeriodEnd: string | null;
   externalSubscriptionId: string | null;
+  pendingBill: BillingInvoiceItem | null;
   invoices: BillingInvoiceItem[];
 }
 
@@ -347,6 +352,57 @@ export function ModulesPage() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Pending Monthly Bill — automatically cleared once payment is received & server-verified */}
+      {subscription && subscription.pendingBill && (
+        <div className="rounded-xl border border-[#E6C59C] bg-[#FFFBF5] p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Receipt className="h-4 w-4 text-[#9A4A06]" />
+                <h2 className="font-display text-base font-semibold text-[#111315]">
+                  Pending Monthly Bill
+                </h2>
+                <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-[#9A4A06]">
+                  PAYMENT DUE
+                </span>
+                <span className="font-mono text-[11px] text-[#6B7076]">
+                  {subscription.pendingBill.invoiceNumber}
+                </span>
+              </div>
+              <p className="text-xs text-[#4B5056]">
+                {subscription.pendingBill.description}
+                {subscription.pendingBill.dueDate && (
+                  <span className="ml-2 text-[#9A4A06]">
+                    · Due {new Date(subscription.pendingBill.dueDate).toLocaleDateString()}
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="text-right">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
+                  Amount Due
+                </div>
+                <div className="font-mono text-xl font-semibold tabular-nums text-[#111315]">
+                  {formatUsdInCurrency(subscription.pendingBill.amount, subscription.pendingBill.currency)}
+                </div>
+              </div>
+              {canManage && (
+                <button
+                  type="button"
+                  disabled={billingBusy}
+                  onClick={handleCheckout}
+                  className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                >
+                  {billingBusy ? 'Processing...' : 'Pay bill now'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

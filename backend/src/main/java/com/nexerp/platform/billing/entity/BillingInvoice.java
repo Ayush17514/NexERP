@@ -58,6 +58,15 @@ public class BillingInvoice {
     @Column(name = "paid_at")
     private OffsetDateTime paidAt;
 
+    @Column(name = "due_date")
+    private OffsetDateTime dueDate;
+
+    @Column(name = "period_start")
+    private OffsetDateTime periodStart;
+
+    @Column(name = "period_end")
+    private OffsetDateTime periodEnd;
+
     protected BillingInvoice() {}
 
     public BillingInvoice(
@@ -84,6 +93,38 @@ public class BillingInvoice {
         this.paidAt = paidAt;
     }
 
+    public void setPeriod(OffsetDateTime periodStart, OffsetDateTime periodEnd, OffsetDateTime dueDate) {
+        this.periodStart = periodStart;
+        this.periodEnd = periodEnd;
+        this.dueDate = dueDate;
+    }
+
+    public void updateOpenBill(BillingCycle billingCycle, BigDecimal amount, String description) {
+        if (this.status != Status.OPEN) {
+            throw new IllegalStateException("Only OPEN bills can be updated");
+        }
+        this.billingCycle = billingCycle;
+        this.amount = amount;
+        this.description = description;
+    }
+
+    public void markPaid(
+        Provider provider,
+        BillingCycle billingCycle,
+        BigDecimal amount,
+        String description,
+        String externalReference,
+        OffsetDateTime paidAt
+    ) {
+        this.provider = provider;
+        this.billingCycle = billingCycle;
+        this.amount = amount;
+        this.description = description;
+        this.externalReference = externalReference;
+        this.status = Status.PAID;
+        this.paidAt = paidAt;
+    }
+
     public UUID getId() { return id; }
     public String getInvoiceNumber() { return invoiceNumber; }
     public String getDescription() { return description; }
@@ -95,4 +136,7 @@ public class BillingInvoice {
     public String getExternalReference() { return externalReference; }
     public OffsetDateTime getIssuedAt() { return issuedAt; }
     public OffsetDateTime getPaidAt() { return paidAt; }
+    public OffsetDateTime getDueDate() { return dueDate; }
+    public OffsetDateTime getPeriodStart() { return periodStart; }
+    public OffsetDateTime getPeriodEnd() { return periodEnd; }
 }

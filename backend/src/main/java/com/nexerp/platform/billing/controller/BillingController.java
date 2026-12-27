@@ -101,6 +101,10 @@ public class BillingController {
         };
         java.math.BigDecimal amount = usdAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
         String cycle = (request != null && "ANNUAL".equalsIgnoreCase(request.billingCycle())) ? "ANNUAL" : "MONTHLY";
+        var billingCycleEnum = "ANNUAL".equals(cycle)
+            ? com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.ANNUAL
+            : com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.MONTHLY;
+        var pendingBill = billingService.ensurePendingBillForCheckout(user.tenantId(), billingCycleEnum);
         var order = cashfreePaymentService.createOrder(
             user.tenantId().toString(),
             user.email(),
@@ -116,6 +120,14 @@ public class BillingController {
                 "message", "Could not create Cashfree payment order. Please verify your Cashfree credentials."
             ));
         }
+        billingService.recordPaymentInitiated(
+            user.tenantId(),
+            pendingBill,
+            com.nexerp.platform.billing.entity.TenantSubscription.Provider.CASHFREE,
+            order.get().orderId(),
+            amount,
+            details.currency()
+        );
         return ResponseEntity.ok(Map.of(
             "configured", true,
             "orderId", order.get().orderId(),
@@ -151,6 +163,13 @@ public class BillingController {
             throw new UnauthorizedException("Cashfree order does not belong to this organization");
         }
         if (!"PAID".equalsIgnoreCase(order.orderStatus())) {
+            if ("EXPIRED".equalsIgnoreCase(order.orderStatus()) || "TERMINATED".equalsIgnoreCase(order.orderStatus())) {
+                billingService.markPaymentAttemptFailed(
+                    com.nexerp.platform.billing.entity.TenantSubscription.Provider.CASHFREE,
+                    order.orderId(),
+                    "EXPIRED".equalsIgnoreCase(order.orderStatus())
+                );
+            }
             return ResponseEntity.ok(Map.of(
                 "verified", false,
                 "orderId", order.orderId(),
@@ -164,6 +183,7 @@ public class BillingController {
         var updated = billingService.activateVerifiedCashfreePayment(
             user.tenantId(),
             user.userId(),
+            order.orderId(),
             order.orderId(),
             cycle,
             order.orderAmount(),
