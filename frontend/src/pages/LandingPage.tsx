@@ -443,13 +443,13 @@ export function LandingPage() {
               <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">Contact</p>
               <ul className="mt-4 space-y-2.5 text-[13.5px] text-[#4B5056]">
                 <li>
-                  <a href="mailto:hello@nexerp.app" className="transition hover:text-[#0E0F10]">
-                    hello@nexerp.app
+                  <a href="mailto:ayushagrawal0429@gmail.com" className="transition hover:text-[#0E0F10]">
+                    ayushagrawal0429@gmail.com
                   </a>
                 </li>
                 <li>
-                  <a href="mailto:sales@nexerp.app" className="transition hover:text-[#0E0F10]">
-                    sales@nexerp.app — Enterprise onboarding
+                  <a href="mailto:ayushagrawal0429@gmail.com?subject=NexERP%20Enterprise%20Onboarding" className="transition hover:text-[#0E0F10]">
+                    Enterprise onboarding &amp; support
                   </a>
                 </li>
                 <li className="font-mono text-[11.5px] text-[#6B7076]">Mon–Fri · 09:00–18:00 IST</li>
@@ -459,6 +459,11 @@ export function LandingPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#0E0F10]/15 pt-6 font-mono text-[11px] uppercase tracking-[0.1em] text-[#4B5056]">
             <span>© 2026 NexERP. All rights reserved.</span>
+            <div className="flex flex-wrap items-center gap-6">
+              <Link to="/terms" className="transition hover:text-[#0E0F10]">Terms of Service</Link>
+              <Link to="/privacy" className="transition hover:text-[#0E0F10]">Privacy Policy</Link>
+              <Link to="/refund" className="transition hover:text-[#0E0F10]">Refund &amp; Cancellation</Link>
+            </div>
           </div>
         </div>
       </footer>

@@ -23,6 +23,7 @@ import { AuditLogsPage } from './pages/AuditLogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { LegalPage } from './pages/LegalPage';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -49,6 +50,9 @@ export function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/terms" element={<LegalPage type="terms" />} />
+              <Route path="/privacy" element={<LegalPage type="privacy" />} />
+              <Route path="/refund" element={<LegalPage type="refund" />} />
               <Route path="/app" element={<ProtectedRoutes />}>
                 <Route index element={<DashboardPage />} />
                 <Route path="inventory" element={<ModuleGuard moduleCode="INVENTORY" moduleName="Inventory"><InventoryPage /></ModuleGuard>} />
