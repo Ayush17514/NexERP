@@ -148,6 +148,76 @@ public class BillingService {
     }
 
     @Transactional
+    public SubscriptionDetailsResponse activateVerifiedCashfreePayment(
+        UUID tenantId,
+        UUID actorUserId,
+        String orderId,
+        BillingCycle billingCycle,
+        BigDecimal paidAmount,
+        String paidCurrency,
+        String ipAddress
+    ) {
+        Tenant tenant = requireTenant(tenantId);
+        // Idempotent: do not double-invoice if the user refreshes the return URL
+        if (invoiceRepository.existsByExternalReference(orderId)) {
+            return getDetails(tenantId);
+        }
+
+        TenantSubscriptionSummary moduleSummary = moduleSubscriptionService.getSubscriptionSummary(tenantId);
+        BigDecimal monthlyTotal = moduleSummary.estimatedMonthlyTotal();
+        BigDecimal chargeAmountUsd = billingCycle == BillingCycle.ANNUAL
+            ? calculateAnnualTotal(monthlyTotal)
+            : monthlyTotal.setScale(2, RoundingMode.HALF_UP);
+
+        TenantSubscription sub = subscriptionRepository.findByTenant_Id(tenantId)
+            .orElseGet(() -> new TenantSubscription(tenant, tenant.getCurrency(), monthlyTotal, null));
+
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime nextPeriodEnd = billingCycle == BillingCycle.ANNUAL
+            ? now.plusYears(1)
+            : now.plusMonths(1);
+
+        sub.setBillingCycle(billingCycle);
+        sub.setProvider(Provider.CASHFREE);
+        sub.setStatus(Status.ACTIVE);
+        sub.setCurrency(tenant.getCurrency());
+        sub.setMonthlyTotal(monthlyTotal);
+        sub.setCurrentPeriodEnd(nextPeriodEnd);
+        sub.setCanceledAt(null);
+        sub.setExternalSubscriptionId(orderId);
+        subscriptionRepository.save(sub);
+
+        String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
+        String desc = "NexERP " + moduleSummary.activeCount() + " active modules ("
+            + billingCycle.name() + " via CASHFREE — paid " + paidCurrency + " " + paidAmount.toPlainString() + ")";
+        invoiceRepository.save(new BillingInvoice(
+            tenant,
+            invoiceNumber,
+            desc,
+            billingCycle,
+            Provider.CASHFREE,
+            tenant.getCurrency(),
+            chargeAmountUsd,
+            BillingInvoice.Status.PAID,
+            orderId,
+            now
+        ));
+
+        auditService.record(
+            tenant, actorUserId, "SUBSCRIPTION_ACTIVATED", "BILLING", sub.getId().toString(),
+            "Verified Cashfree payment " + orderId + " (" + paidCurrency + " " + paidAmount.toPlainString()
+                + ") — " + billingCycle + " (" + invoiceNumber + ")",
+            ipAddress
+        );
+
+        List<BillingInvoiceItem> invoices = invoiceRepository
+            .findAllByTenant_IdOrderByIssuedAtDesc(tenantId).stream()
+            .map(BillingInvoiceItem::from)
+            .toList();
+        return toResponse(sub, invoices);
+    }
+
+    @Transactional
     public SubscriptionDetailsResponse cancel(UUID tenantId, UUID actorUserId, String ipAddress) {
         Tenant tenant = requireTenant(tenantId);
         TenantSubscription sub = subscriptionRepository.findByTenant_Id(tenantId)

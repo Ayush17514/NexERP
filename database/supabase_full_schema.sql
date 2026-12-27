@@ -1,4 +1,4 @@
-﻿-- NexERP Complete PostgreSQL Schema for Supabase (V1-V10)
+-- NexERP Complete PostgreSQL Schema for Supabase (V1-V10)
 -- NOTE: If you let Spring Boot Flyway run automatically on startup, do NOT run this file manually.
 -- If you DO run this manually in Supabase SQL Editor, set spring.flyway.baseline-on-migrate=true or disable Flyway.
 
@@ -1080,7 +1080,7 @@ CREATE TABLE tenant_subscriptions (
     billing_cycle VARCHAR(20) NOT NULL DEFAULT 'MONTHLY'
         CHECK (billing_cycle IN ('MONTHLY', 'ANNUAL')),
     provider VARCHAR(20) NOT NULL DEFAULT 'SIMULATED'
-        CHECK (provider IN ('SIMULATED', 'STRIPE', 'RAZORPAY')),
+        CHECK (provider IN ('SIMULATED', 'STRIPE', 'RAZORPAY', 'CASHFREE')),
     status VARCHAR(20) NOT NULL DEFAULT 'TRIALING'
         CHECK (status IN ('TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELED')),
     currency VARCHAR(3) NOT NULL DEFAULT 'USD',
@@ -1126,7 +1126,7 @@ CREATE TABLE billing_invoices (
     billing_cycle VARCHAR(20) NOT NULL
         CHECK (billing_cycle IN ('MONTHLY', 'ANNUAL')),
     provider VARCHAR(20) NOT NULL
-        CHECK (provider IN ('SIMULATED', 'STRIPE', 'RAZORPAY')),
+        CHECK (provider IN ('SIMULATED', 'STRIPE', 'RAZORPAY', 'CASHFREE')),
     currency VARCHAR(3) NOT NULL DEFAULT 'USD',
     amount NUMERIC(19, 2) NOT NULL CHECK (amount >= 0),
     status VARCHAR(20) NOT NULL DEFAULT 'PAID'

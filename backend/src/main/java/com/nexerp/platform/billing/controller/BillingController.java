@@ -100,13 +100,15 @@ public class BillingController {
             default -> java.math.BigDecimal.ONE;
         };
         java.math.BigDecimal amount = usdAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        String cycle = (request != null && "ANNUAL".equalsIgnoreCase(request.billingCycle())) ? "ANNUAL" : "MONTHLY";
         var order = cashfreePaymentService.createOrder(
             user.tenantId().toString(),
             user.email(),
             request != null ? request.customerPhone() : null,
             request != null ? request.customerName() : user.email(),
             amount,
-            details.currency()
+            details.currency(),
+            cycle
         );
         if (order.isEmpty()) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_GATEWAY).body(Map.of(
@@ -121,6 +123,60 @@ public class BillingController {
             "environment", order.get().environment(),
             "amount", amount,
             "currency", details.currency()
+        ));
+    }
+
+    @GetMapping("/cashfree/verify-order")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> verifyCashfreeOrder(
+        @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestParam String orderId,
+        HttpServletRequest httpRequest
+    ) {
+        if (cashfreePaymentService == null || !cashfreePaymentService.isLive()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "verified", false,
+                "message", "Cashfree is not configured on the server."
+            ));
+        }
+        var verifiedOpt = cashfreePaymentService.verifyOrder(orderId);
+        if (verifiedOpt.isEmpty()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_GATEWAY).body(Map.of(
+                "verified", false,
+                "message", "Could not verify Cashfree order status."
+            ));
+        }
+        var order = verifiedOpt.get();
+        if (!order.tenantIdTag().isEmpty() && !order.tenantIdTag().equals(user.tenantId().toString())) {
+            throw new UnauthorizedException("Cashfree order does not belong to this organization");
+        }
+        if (!"PAID".equalsIgnoreCase(order.orderStatus())) {
+            return ResponseEntity.ok(Map.of(
+                "verified", false,
+                "orderId", order.orderId(),
+                "orderStatus", order.orderStatus(),
+                "message", "Payment is not completed yet (status: " + order.orderStatus() + ")."
+            ));
+        }
+        var cycle = "ANNUAL".equalsIgnoreCase(order.billingCycleTag())
+            ? com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.ANNUAL
+            : com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.MONTHLY;
+        var updated = billingService.activateVerifiedCashfreePayment(
+            user.tenantId(),
+            user.userId(),
+            order.orderId(),
+            cycle,
+            order.orderAmount(),
+            order.orderCurrency(),
+            httpRequest.getRemoteAddr()
+        );
+        return ResponseEntity.ok(Map.of(
+            "verified", true,
+            "orderId", order.orderId(),
+            "orderStatus", order.orderStatus(),
+            "orderAmount", order.orderAmount(),
+            "orderCurrency", order.orderCurrency(),
+            "subscription", updated
         ));
     }
 

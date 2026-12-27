@@ -14,7 +14,7 @@ import java.util.UUID;
 public class TenantSubscription {
 
     public enum BillingCycle { MONTHLY, ANNUAL }
-    public enum Provider { SIMULATED, STRIPE, RAZORPAY }
+    public enum Provider { SIMULATED, STRIPE, RAZORPAY, CASHFREE }
     public enum Status { TRIALING, ACTIVE, PAST_DUE, CANCELED }
 
     @Id

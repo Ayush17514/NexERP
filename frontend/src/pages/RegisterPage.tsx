@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { formatUsdInCurrency } from '../utils/currency';
+import { openCashfreeCheckout } from '../utils/cashfree';
 import { BrandMark } from '../components/BrandMark';
 import type { ModuleCatalogItem } from '../types';
 
@@ -228,6 +229,7 @@ export function RegisterPage() {
           }),
         });
         setCashfreeResult(order);
+        await openCashfreeCheckout(order.paymentSessionId, order.environment);
         return;
       }
 
@@ -313,13 +315,22 @@ export function RegisterPage() {
               <div className="rounded-lg border border-[#E5E2DC] bg-[#FAF9F6] p-3 font-mono text-[11px] break-all text-[#4B5056]">
                 payment_session_id: {cashfreeResult.paymentSessionId}
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('/app')}
-                className="inline-flex items-center gap-2 rounded-md bg-[#0F4C3A] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B3A2C]"
-              >
-                Open workspace <ArrowRight className="h-4 w-4" />
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openCashfreeCheckout(cashfreeResult.paymentSessionId, cashfreeResult.environment)}
+                  className="inline-flex items-center gap-2 rounded-md bg-[#0F4C3A] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B3A2C]"
+                >
+                  Open Cashfree checkout <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/modules')}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#D4D0C7] bg-white px-5 py-2.5 text-sm font-medium text-[#0E0F10] hover:bg-[#FAF9F6]"
+                >
+                  Pay later in billing
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit}>

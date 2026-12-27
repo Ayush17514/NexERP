@@ -8,4 +8,5 @@ import java.util.UUID;
 
 public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, UUID> {
     List<BillingInvoice> findAllByTenant_IdOrderByIssuedAtDesc(UUID tenantId);
+    boolean existsByExternalReference(String externalReference);
 }

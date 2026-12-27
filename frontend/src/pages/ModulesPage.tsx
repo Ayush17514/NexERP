@@ -4,10 +4,19 @@ import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUsdInCurrency } from '../utils/currency';
+import { openCashfreeCheckout } from '../utils/cashfree';
 import type { TenantSubscriptionSummary } from '../types';
 
 type BillingCycle = 'MONTHLY' | 'ANNUAL';
-type Provider = 'STRIPE' | 'RAZORPAY';
+type Provider = 'CASHFREE' | 'STRIPE' | 'RAZORPAY';
+
+interface BillingCapabilities {
+  stripeLive: boolean;
+  cashfreeLive: boolean;
+  cashfreeEnv: string;
+  razorpayLive: boolean;
+  emailLive: boolean;
+}
 
 interface BillingInvoiceItem {
   id: string;
@@ -41,9 +50,16 @@ export function ModulesPage() {
   const [subscription, setSubscription] = useState<SubscriptionDetails | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>('ANNUAL');
   const [provider, setProvider] = useState<Provider>('STRIPE');
-  const [capabilities, setCapabilities] = useState({ stripeLive: false, razorpayLive: false, emailLive: false });
+  const [capabilities, setCapabilities] = useState<BillingCapabilities>({
+    stripeLive: false,
+    cashfreeLive: false,
+    cashfreeEnv: 'sandbox',
+    razorpayLive: false,
+    emailLive: false,
+  });
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [error, setError] = useState('');
 
   const canManage = user?.roles.some((r) => r === 'OWNER' || r === 'ADMIN') ?? false;
@@ -53,14 +69,21 @@ export function ModulesPage() {
       const [modRes, subRes, capRes] = await Promise.all([
         apiRequest<TenantSubscriptionSummary>('/api/v1/modules'),
         apiRequest<SubscriptionDetails>('/api/v1/billing/subscription').catch(() => null),
-        apiRequest<{ stripeLive: boolean; razorpayLive: boolean; emailLive: boolean }>('/api/v1/billing/capabilities').catch(() => null),
+        apiRequest<BillingCapabilities>('/api/v1/billing/capabilities').catch(() => null),
       ]);
       setSummary(modRes);
       if (subRes) {
         setSubscription(subRes);
         setCycle(subRes.billingCycle);
       }
-      if (capRes) setCapabilities(capRes);
+      if (capRes) {
+        setCapabilities(capRes);
+        if (capRes.cashfreeLive) {
+          setProvider('CASHFREE');
+        } else if (capRes.stripeLive) {
+          setProvider('STRIPE');
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load modules');
     }
@@ -68,6 +91,36 @@ export function ModulesPage() {
 
   useEffect(() => {
     load();
+
+    // Automatically verify Cashfree payment when redirected back from Cashfree checkout
+    const params = new URLSearchParams(window.location.search);
+    const cashfreeOrderId = params.get('cashfree_order_id');
+    if (cashfreeOrderId) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setVerifyingPayment(true);
+      setError('');
+      apiRequest<{
+        verified: boolean;
+        orderId: string;
+        orderStatus?: string;
+        message?: string;
+        subscription?: SubscriptionDetails;
+      }>(`/api/v1/billing/cashfree/verify-order?orderId=${encodeURIComponent(cashfreeOrderId)}`)
+        .then(async (res) => {
+          if (res.verified) {
+            if (res.subscription) setSubscription(res.subscription);
+            await refreshMe();
+            await load();
+            notify(`Cashfree payment verified (${res.orderId})`);
+          } else {
+            setError(res.message || `Payment not completed (status: ${res.orderStatus ?? 'PENDING'}).`);
+          }
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : 'Could not verify Cashfree payment.');
+        })
+        .finally(() => setVerifyingPayment(false));
+    }
   }, []);
 
   const toggle = async (code: string, enabled: boolean) => {
@@ -94,6 +147,22 @@ export function ModulesPage() {
     setBillingBusy(true);
     setError('');
     try {
+      if (provider === 'CASHFREE' && capabilities.cashfreeLive) {
+        const order = await apiRequest<{
+          configured: boolean;
+          orderId: string;
+          paymentSessionId: string;
+          environment: string;
+        }>('/api/v1/billing/cashfree/create-order', {
+          method: 'POST',
+          body: JSON.stringify({
+            billingCycle: cycle,
+            customerName: user?.email ?? 'NexERP Owner',
+          }),
+        });
+        await openCashfreeCheckout(order.paymentSessionId, order.environment);
+        return;
+      }
       if (provider === 'STRIPE' && capabilities.stripeLive) {
         const session = await apiRequest<{ mode: string; checkoutUrl: string }>('/api/v1/billing/checkout-session', {
           method: 'POST',
@@ -168,6 +237,12 @@ export function ModulesPage() {
         )}
       </div>
 
+      {verifyingPayment && (
+        <div className="rounded-lg border border-[#0F4C3A]/30 bg-[#ECF3F0] px-4 py-3 text-sm font-medium text-[#0F4C3A]">
+          Verifying your Cashfree payment with the gateway...
+        </div>
+      )}
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -185,8 +260,18 @@ export function ModulesPage() {
                 <span className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-medium ${STATUS_STYLE[subscription.status]}`}>
                   {subscription.status}
                 </span>
-                <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${capabilities.stripeLive ? 'bg-[#E3F5EB] text-[#11643A]' : 'bg-[#FEF3E6] text-[#9A4A06]'}`}>
-                  {capabilities.stripeLive ? 'LIVE STRIPE' : 'SANDBOX MODE'}
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
+                    capabilities.cashfreeLive || capabilities.stripeLive
+                      ? 'bg-[#E3F5EB] text-[#11643A]'
+                      : 'bg-[#FEF3E6] text-[#9A4A06]'
+                  }`}
+                >
+                  {capabilities.cashfreeLive
+                    ? `LIVE · CASHFREE (${capabilities.cashfreeEnv.toUpperCase()})`
+                    : capabilities.stripeLive
+                      ? 'LIVE · STRIPE'
+                      : 'SANDBOX MODE'}
                 </span>
               </div>
               <p className="text-xs text-[#6B7076]">
@@ -231,6 +316,7 @@ export function ModulesPage() {
                   onChange={(e) => setProvider(e.target.value as Provider)}
                   className="rounded-lg border border-[#D4D0C7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#111315] focus:border-[#0F4C3A] focus:outline-none"
                 >
+                  <option value="CASHFREE">Cashfree</option>
                   <option value="STRIPE">Stripe</option>
                   <option value="RAZORPAY">Razorpay</option>
                 </select>
@@ -243,7 +329,7 @@ export function ModulesPage() {
                 >
                   {billingBusy
                     ? 'Processing...'
-                    : `${provider === 'STRIPE' && capabilities.stripeLive ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
+                    : `${(provider === 'CASHFREE' && capabilities.cashfreeLive) || (provider === 'STRIPE' && capabilities.stripeLive) ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
                         cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
                         subscription.currency
                       )}`}
