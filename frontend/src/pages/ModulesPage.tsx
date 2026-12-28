@@ -4,17 +4,12 @@ import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUsdInCurrency } from '../utils/currency';
-import { openCashfreeCheckout } from '../utils/cashfree';
 import { openRazorpayCheckout } from '../utils/razorpay';
 import type { TenantSubscriptionSummary } from '../types';
 
 type BillingCycle = 'MONTHLY' | 'ANNUAL';
-type Provider = 'CASHFREE' | 'STRIPE' | 'RAZORPAY';
 
 interface BillingCapabilities {
-  stripeLive: boolean;
-  cashfreeLive: boolean;
-  cashfreeEnv: string;
   razorpayLive: boolean;
   emailLive: boolean;
 }
@@ -54,21 +49,22 @@ export function ModulesPage() {
   const { notify } = useToast();
   const [summary, setSummary] = useState<TenantSubscriptionSummary | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionDetails | null>(null);
-  const [cycle, setCycle] = useState<BillingCycle>('ANNUAL');
-  const [provider, setProvider] = useState<Provider>('STRIPE');
+  const [cycle, setCycle] = useState<BillingCycle>('MONTHLY');
   const [capabilities, setCapabilities] = useState<BillingCapabilities>({
-    stripeLive: false,
-    cashfreeLive: false,
-    cashfreeEnv: 'sandbox',
     razorpayLive: false,
     emailLive: false,
   });
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
-  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [error, setError] = useState('');
 
   const canManage = user?.roles.some((r) => r === 'OWNER' || r === 'ADMIN') ?? false;
+  const isPaidThroughCurrentPeriod = Boolean(
+    subscription &&
+    subscription.status === 'ACTIVE' &&
+    subscription.currentPeriodEnd &&
+    new Date(subscription.currentPeriodEnd).getTime() > Date.now()
+  );
 
   const load = async () => {
     try {
@@ -82,16 +78,7 @@ export function ModulesPage() {
         setSubscription(subRes);
         setCycle(subRes.billingCycle);
       }
-      if (capRes) {
-        setCapabilities(capRes);
-        if (capRes.razorpayLive) {
-          setProvider('RAZORPAY');
-        } else if (capRes.cashfreeLive) {
-          setProvider('CASHFREE');
-        } else if (capRes.stripeLive) {
-          setProvider('STRIPE');
-        }
-      }
+      if (capRes) setCapabilities(capRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load modules');
     }
@@ -99,36 +86,6 @@ export function ModulesPage() {
 
   useEffect(() => {
     load();
-
-    // Automatically verify Cashfree payment when redirected back from Cashfree checkout
-    const params = new URLSearchParams(window.location.search);
-    const cashfreeOrderId = params.get('cashfree_order_id');
-    if (cashfreeOrderId) {
-      window.history.replaceState({}, '', window.location.pathname);
-      setVerifyingPayment(true);
-      setError('');
-      apiRequest<{
-        verified: boolean;
-        orderId: string;
-        orderStatus?: string;
-        message?: string;
-        subscription?: SubscriptionDetails;
-      }>(`/api/v1/billing/cashfree/verify-order?orderId=${encodeURIComponent(cashfreeOrderId)}`)
-        .then(async (res) => {
-          if (res.verified) {
-            if (res.subscription) setSubscription(res.subscription);
-            await refreshMe();
-            await load();
-            notify(`Cashfree payment verified (${res.orderId})`);
-          } else {
-            setError(res.message || `Payment not completed (status: ${res.orderStatus ?? 'PENDING'}).`);
-          }
-        })
-        .catch((err) => {
-          setError(err instanceof Error ? err.message : 'Could not verify Cashfree payment.');
-        })
-        .finally(() => setVerifyingPayment(false));
-    }
   }, []);
 
   const toggle = async (code: string, enabled: boolean) => {
@@ -152,10 +109,13 @@ export function ModulesPage() {
   };
 
   const handleCheckout = async () => {
+    if (isPaidThroughCurrentPeriod) {
+      return;
+    }
     setBillingBusy(true);
     setError('');
     try {
-      if (provider === 'RAZORPAY' && capabilities.razorpayLive) {
+      if (capabilities.razorpayLive) {
         const order = await apiRequest<{
           order_id: string;
           amount: number;
@@ -185,10 +145,7 @@ export function ModulesPage() {
           subscription?: SubscriptionDetails;
         }>('/api/v1/billing/razorpay/verify-payment', {
           method: 'POST',
-          body: JSON.stringify({
-            ...rzpRes,
-            billingCycle: cycle,
-          }),
+          body: JSON.stringify(rzpRes),
         });
 
         if (!verified.verified) {
@@ -201,38 +158,13 @@ export function ModulesPage() {
         notify(`Razorpay payment verified (${verified.paymentId})`);
         return;
       }
-      if (provider === 'CASHFREE' && capabilities.cashfreeLive) {
-        const order = await apiRequest<{
-          configured: boolean;
-          orderId: string;
-          paymentSessionId: string;
-          environment: string;
-        }>('/api/v1/billing/cashfree/create-order', {
-          method: 'POST',
-          body: JSON.stringify({
-            billingCycle: cycle,
-            customerName: user?.email ?? 'NexERP Owner',
-          }),
-        });
-        await openCashfreeCheckout(order.paymentSessionId, order.environment);
-        return;
-      }
-      if (provider === 'STRIPE' && capabilities.stripeLive) {
-        const session = await apiRequest<{ mode: string; checkoutUrl: string }>('/api/v1/billing/checkout-session', {
-          method: 'POST',
-          body: JSON.stringify({ billingCycle: cycle, provider }),
-        });
-        if (session.checkoutUrl) {
-          window.location.href = session.checkoutUrl;
-          return;
-        }
-      }
+
       const updated = await apiRequest<SubscriptionDetails>('/api/v1/billing/checkout', {
         method: 'POST',
-        body: JSON.stringify({ billingCycle: cycle, provider }),
+        body: JSON.stringify({ billingCycle: cycle, provider: 'SIMULATED' }),
       });
       setSubscription(updated);
-      notify(`Sandbox subscription activated (${cycle} via ${provider})`);
+      notify(`Sandbox subscription activated (${cycle})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
@@ -291,12 +223,6 @@ export function ModulesPage() {
         )}
       </div>
 
-      {verifyingPayment && (
-        <div className="rounded-lg border border-[#0F4C3A]/30 bg-[#ECF3F0] px-4 py-3 text-sm font-medium text-[#0F4C3A]">
-          Verifying your Cashfree payment with the gateway...
-        </div>
-      )}
-
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -316,18 +242,12 @@ export function ModulesPage() {
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                    capabilities.razorpayLive || capabilities.cashfreeLive || capabilities.stripeLive
+                    capabilities.razorpayLive
                       ? 'bg-[#E3F5EB] text-[#11643A]'
                       : 'bg-[#FEF3E6] text-[#9A4A06]'
                   }`}
                 >
-                  {capabilities.razorpayLive
-                    ? 'LIVE · RAZORPAY'
-                    : capabilities.cashfreeLive
-                      ? `LIVE · CASHFREE (${capabilities.cashfreeEnv.toUpperCase()})`
-                      : capabilities.stripeLive
-                        ? 'LIVE · STRIPE'
-                        : 'SANDBOX MODE'}
+                  {capabilities.razorpayLive ? 'LIVE · RAZORPAY' : 'SANDBOX MODE'}
                 </span>
               </div>
               <p className="text-xs text-[#6B7076]">
@@ -346,50 +266,48 @@ export function ModulesPage() {
 
             {canManage && (
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setCycle('MONTHLY')}
-                    className={`rounded-md px-3 py-1.5 font-medium transition ${
-                      cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
-                    }`}
-                  >
-                    Monthly
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCycle('ANNUAL')}
-                    className={`rounded-md px-3 py-1.5 font-medium transition ${
-                      cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
-                    }`}
-                  >
-                    Annual (-20%)
-                  </button>
-                </div>
+                {isPaidThroughCurrentPeriod ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C3A]/25 bg-[#ECF3F0] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#0F4C3A]">
+                    <Check className="h-3.5 w-3.5" /> PAID · Next bill {new Date(subscription.currentPeriodEnd!).toLocaleDateString()}
+                  </span>
+                ) : (
+                  <>
+                    <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setCycle('MONTHLY')}
+                        className={`rounded-md px-3 py-1.5 font-medium transition ${
+                          cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
+                        }`}
+                      >
+                        Monthly
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCycle('ANNUAL')}
+                        className={`rounded-md px-3 py-1.5 font-medium transition ${
+                          cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
+                        }`}
+                      >
+                        Annual (-20%)
+                      </button>
+                    </div>
 
-                <select
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as Provider)}
-                  className="rounded-lg border border-[#D4D0C7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#111315] focus:border-[#0F4C3A] focus:outline-none"
-                >
-                  <option value="CASHFREE">Cashfree</option>
-                  <option value="STRIPE">Stripe</option>
-                  <option value="RAZORPAY">Razorpay</option>
-                </select>
-
-                <button
-                  type="button"
-                  disabled={billingBusy}
-                  onClick={handleCheckout}
-                  className="rounded-lg bg-[#0F4C3A] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
-                >
-                  {billingBusy
-                    ? 'Processing...'
-                    : `${(provider === 'RAZORPAY' && capabilities.razorpayLive) || (provider === 'CASHFREE' && capabilities.cashfreeLive) || (provider === 'STRIPE' && capabilities.stripeLive) ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
-                        cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
-                        subscription.currency
-                      )}`}
-                </button>
+                    <button
+                      type="button"
+                      disabled={billingBusy}
+                      onClick={handleCheckout}
+                      className="rounded-lg bg-[#0F4C3A] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                    >
+                      {billingBusy
+                        ? 'Processing...'
+                        : `${capabilities.razorpayLive ? 'Pay with Razorpay' : 'Simulate'} ${formatUsdInCurrency(
+                            cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
+                            subscription.currency
+                          )}`}
+                    </button>
+                  </>
+                )}
 
                 {subscription.status === 'ACTIVE' && (
                   <button

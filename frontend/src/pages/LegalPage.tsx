@@ -75,7 +75,7 @@ const DOCUMENTS: Record<
         heading: '7. Free Trials, Renewals & Billing',
         paragraphs: [
           'New workspaces may begin with a 14-day free trial. When payment is due (during trial transition, past-due status, or after a paid period expires), NexERP maintains at most one open pending bill per organization in Modules & Billing.',
-          'Subscription payments are currently initiated manually by an authorized Owner or Administrator through configured payment gateways (Cashfree Payments, Razorpay, or Stripe, depending on server availability). Payment status is updated only after server-side gateway verification.',
+          'Subscription payments are currently initiated manually by an authorized Owner or Administrator through Razorpay. Payment status is updated only after server-side cryptographic signature verification.',
         ],
       },
       {
@@ -208,9 +208,9 @@ const DOCUMENTS: Record<
         heading: '5. Third-Party Service Providers & Integrations',
         paragraphs: ['Depending on active configuration and your payment selection, data may be shared with:'],
         bullets: [
-          'Payment Gateways: Cashfree Payments, Razorpay, and/or Stripe (subject to their own privacy policies and PCI-compliant payment processing).',
+          'Payment Gateway: Razorpay (subject to its own privacy policy and PCI-compliant payment processing).',
           'Transactional Email: Resend (used only when live email delivery is configured for password reset and verification links).',
-          'Browser Assets & Checkout Scripts: Google Fonts, Cashfree Checkout JS SDK, and Razorpay Checkout JS SDK loaded by your browser to render fonts and payment modals.',
+          'Browser Assets & Checkout Script: Google Fonts and the Razorpay Checkout JS SDK loaded by your browser to render fonts and payment modals on checkout.',
           'Customer-Configured Webhooks: Any external HTTPS endpoint registered by your organization inside /app/automation.',
         ],
       },
@@ -306,7 +306,7 @@ const DOCUMENTS: Record<
         id: 'refund-5',
         heading: '5. Failed, Dismissed & Incomplete Transactions',
         paragraphs: [
-          'If you close the Cashfree or Razorpay checkout modal, abandon payment, or receive a payment-failed message, NexERP does not activate your subscription and your pending monthly bill remains open. If your bank temporarily debits funds for a failed attempt, payment gateways and banks typically auto-reverse the amount automatically.',
+          'If you close the Razorpay checkout modal, abandon payment, or receive a payment-failed message, NexERP does not activate your subscription and your pending monthly bill remains open. If your bank temporarily debits funds for a failed attempt, Razorpay and your bank typically auto-reverse the amount automatically.',
         ],
       },
       {
@@ -326,7 +326,7 @@ const DOCUMENTS: Record<
         id: 'refund-7',
         heading: '7. Refund Processing Timelines',
         paragraphs: [
-          'Approved refunds are initiated back to the original payment method (UPI, card, or net banking) via the gateway used for the transaction (Cashfree Payments, Razorpay, or Stripe). Actual credit timing depends on your bank or payment provider and typically reflects within 5–7 business days after gateway initiation.',
+          'Approved refunds are initiated back to the original payment method (UPI, card, or net banking) via Razorpay. Actual credit timing depends on your bank or payment provider and typically reflects within 5–7 business days after gateway initiation.',
         ],
       },
       {

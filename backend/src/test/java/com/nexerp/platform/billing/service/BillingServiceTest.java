@@ -1,12 +1,15 @@
 package com.nexerp.platform.billing.service;
 
 import com.nexerp.common.exception.BadRequestException;
+import com.nexerp.common.exception.ConflictException;
+import com.nexerp.common.exception.UnauthorizedException;
 import com.nexerp.common.sequence.DocumentSequenceService;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.billing.dto.BillingDtos.CheckoutRequest;
 import com.nexerp.platform.billing.dto.BillingDtos.SubscriptionDetailsResponse;
 import com.nexerp.platform.billing.dto.BillingDtos.WebhookEventRequest;
 import com.nexerp.platform.billing.entity.BillingInvoice;
+import com.nexerp.platform.billing.entity.PaymentTransaction;
 import com.nexerp.platform.billing.entity.TenantSubscription;
 import com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle;
 import com.nexerp.platform.billing.entity.TenantSubscription.Provider;
@@ -80,12 +83,12 @@ class BillingServiceTest {
         when(invoiceRepository.findAllByTenant_IdOrderByIssuedAtDesc(tenantId)).thenReturn(List.of());
 
         SubscriptionDetailsResponse res = billingService.checkout(
-            tenantId, userId, new CheckoutRequest(BillingCycle.ANNUAL, Provider.STRIPE), "127.0.0.1"
+            tenantId, userId, new CheckoutRequest(BillingCycle.ANNUAL, Provider.SIMULATED), "127.0.0.1"
         );
 
         assertEquals(Status.ACTIVE, res.status());
         assertEquals(BillingCycle.ANNUAL, res.billingCycle());
-        assertEquals(Provider.STRIPE, res.provider());
+        assertEquals(Provider.SIMULATED, res.provider());
         assertEquals(0, new BigDecimal("960.00").compareTo(res.effectiveAnnualTotal()));
 
         ArgumentCaptor<BillingInvoice> invCaptor = ArgumentCaptor.forClass(BillingInvoice.class);
@@ -93,6 +96,47 @@ class BillingServiceTest {
         assertEquals("SAAS-2026-0001", invCaptor.getValue().getInvoiceNumber());
         assertEquals(0, new BigDecimal("960.00").compareTo(invCaptor.getValue().getAmount()));
         assertEquals(BillingInvoice.Status.PAID, invCaptor.getValue().getStatus());
+    }
+
+    @Test
+    void prepareRazorpayOrder_blocksDoublePaymentWhenAlreadyActive() {
+        TenantSubscription sub = new TenantSubscription(tenant, "INR", new BigDecimal("19.00"), null);
+        sub.setStatus(Status.ACTIVE);
+        sub.setCurrentPeriodEnd(OffsetDateTime.now().plusDays(25));
+
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(moduleSubscriptionService.getSubscriptionSummary(tenantId))
+            .thenReturn(new TenantSubscriptionSummary("INR", new BigDecimal("19.00"), 2, List.of()));
+        when(subscriptionRepository.findByTenantIdForUpdate(tenantId)).thenReturn(Optional.of(sub));
+
+        assertThrows(ConflictException.class, () -> billingService.prepareRazorpayOrder(tenantId, BillingCycle.MONTHLY));
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void settleVerifiedRazorpayOrder_rejectsCrossTenantClaim() throws Exception {
+        Tenant otherTenant = new Tenant("Other Co", "other-co");
+        setId(otherTenant, UUID.randomUUID());
+
+        TenantSubscription sub = new TenantSubscription(tenant, "INR", new BigDecimal("19.00"), null);
+        setId(sub, UUID.randomUUID());
+
+        BillingInvoice bill = new BillingInvoice(
+            otherTenant, "SAAS-1", "desc", BillingCycle.MONTHLY, Provider.RAZORPAY,
+            "INR", new BigDecimal("19.00"), BillingInvoice.Status.OPEN, null, null
+        );
+        PaymentTransaction tx = new PaymentTransaction(
+            otherTenant, bill, Provider.RAZORPAY, "order_other", new BigDecimal("1615.00"), "INR"
+        );
+
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(subscriptionRepository.findByTenantIdForUpdate(tenantId)).thenReturn(Optional.of(sub));
+        when(paymentTransactionRepository.findForUpdateByProviderAndOrderId(Provider.RAZORPAY, "order_other"))
+            .thenReturn(Optional.of(tx));
+
+        assertThrows(UnauthorizedException.class, () -> billingService.settleVerifiedRazorpayOrder(
+            tenantId, userId, "order_other", "pay_123", "127.0.0.1"
+        ));
     }
 
     @Test
@@ -109,10 +153,10 @@ class BillingServiceTest {
     void handleWebhook_paymentFailed_marksPastDue() {
         TenantSubscription sub = new TenantSubscription(tenant, "USD", new BigDecimal("50.00"), OffsetDateTime.now());
         sub.setStatus(Status.ACTIVE);
-        sub.setExternalSubscriptionId("stripe_sub_abc");
-        when(subscriptionRepository.findByExternalSubscriptionId("stripe_sub_abc")).thenReturn(Optional.of(sub));
+        sub.setExternalSubscriptionId("order_abc");
+        when(subscriptionRepository.findByExternalSubscriptionId("order_abc")).thenReturn(Optional.of(sub));
 
-        billingService.handleWebhook("stripe", new WebhookEventRequest("payment_failed", "stripe_sub_abc", "evt_1"));
+        billingService.handleWebhook("razorpay", new WebhookEventRequest("payment_failed", "order_abc", "evt_1"));
 
         assertEquals(Status.PAST_DUE, sub.getStatus());
         verify(subscriptionRepository).save(sub);

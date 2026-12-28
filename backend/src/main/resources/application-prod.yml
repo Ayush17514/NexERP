@@ -32,10 +32,6 @@ nexerp:
     allowed-origins: ${NEXERP_CORS_ALLOWED_ORIGINS}
   billing:
     webhook-secret: ${NEXERP_BILLING_WEBHOOK_SECRET}
-    stripe-secret-key: ${NEXERP_STRIPE_SECRET_KEY:}
-    cashfree-app-id: ${NEXERP_CASHFREE_APP_ID:}
-    cashfree-secret-key: ${NEXERP_CASHFREE_SECRET_KEY:}
-    cashfree-env: ${NEXERP_CASHFREE_ENV:sandbox}
     razorpay-key-id: ${NEXERP_RAZORPAY_KEY_ID:${RAZORPAY_KEY_ID:}}
     razorpay-key-secret: ${NEXERP_RAZORPAY_KEY_SECRET:${RAZORPAY_KEY_SECRET:}}
   email:

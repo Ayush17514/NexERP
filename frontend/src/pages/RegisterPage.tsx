@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle2,
   CreditCard,
   Eye,
   EyeOff,
@@ -15,7 +14,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { formatUsdInCurrency } from '../utils/currency';
-import { openCashfreeCheckout } from '../utils/cashfree';
+import { openRazorpayCheckout } from '../utils/razorpay';
 import { BrandMark } from '../components/BrandMark';
 import type { ModuleCatalogItem } from '../types';
 
@@ -28,7 +27,7 @@ const STEPS = [
 ] as const;
 
 type SlugCheck = { status: 'idle' | 'checking' | 'available' | 'taken' | 'invalid'; message: string };
-type PaymentMode = 'trial' | 'cashfree';
+type PaymentMode = 'trial' | 'razorpay';
 
 function slugify(value: string): string {
   return value
@@ -46,7 +45,7 @@ export function RegisterPage() {
   const [step, setStep] = useState(1);
   const [catalog, setCatalog] = useState<ModuleCatalogItem[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
-  const [capabilities, setCapabilities] = useState({ cashfreeLive: false, cashfreeEnv: 'sandbox', stripeLive: false });
+  const [capabilities, setCapabilities] = useState({ razorpayLive: false });
   const [selected, setSelected] = useState<string[]>(['PLATFORM', 'INVENTORY']);
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugCheck, setSlugCheck] = useState<SlugCheck>({ status: 'idle', message: '' });
@@ -69,7 +68,6 @@ export function RegisterPage() {
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [cashfreeResult, setCashfreeResult] = useState<{ orderId: string; paymentSessionId: string; environment: string } | null>(null);
 
   useEffect(() => {
     apiRequest<ModuleCatalogItem[]>('/api/v1/modules/catalog')
@@ -77,7 +75,7 @@ export function RegisterPage() {
       .catch(() => {})
       .finally(() => setLoadingCatalog(false));
 
-    apiRequest<{ cashfreeLive: boolean; cashfreeEnv: string; stripeLive: boolean }>('/api/v1/billing/capabilities')
+    apiRequest<{ razorpayLive: boolean }>('/api/v1/billing/capabilities')
       .then((cap) => setCapabilities(cap))
       .catch(() => {});
   }, []);
@@ -195,8 +193,8 @@ export function RegisterPage() {
         return;
       }
     }
-    if (paymentMode === 'cashfree' && !capabilities.cashfreeLive) {
-      setError('Cashfree is not configured on the server yet. Select 14-day free trial or add NEXERP_CASHFREE_APP_ID and NEXERP_CASHFREE_SECRET_KEY.');
+    if (paymentMode === 'razorpay' && !capabilities.razorpayLive) {
+      setError('Razorpay is not configured on the server yet. Select 14-day free trial or configure Razorpay keys.');
       return;
     }
 
@@ -214,23 +212,30 @@ export function RegisterPage() {
         currency: form.currency,
       });
 
-      if (paymentMode === 'cashfree') {
+      if (paymentMode === 'razorpay') {
         const order = await apiRequest<{
-          configured: boolean;
-          orderId: string;
-          paymentSessionId: string;
-          environment: string;
-        }>('/api/v1/billing/cashfree/create-order', {
+          order_id: string;
+          amount: number;
+          currency: string;
+          key_id: string;
+        }>('/api/v1/billing/razorpay/create-order', {
           method: 'POST',
-          body: JSON.stringify({
-            billingCycle: 'MONTHLY',
-            customerPhone: form.phone,
-            customerName: `${form.ownerFirstName} ${form.ownerLastName}`.trim(),
-          }),
+          body: JSON.stringify({ billingCycle: 'MONTHLY' }),
         });
-        setCashfreeResult(order);
-        await openCashfreeCheckout(order.paymentSessionId, order.environment);
-        return;
+        const rzpRes = await openRazorpayCheckout({
+          keyId: order.key_id,
+          orderId: order.order_id,
+          amountPaise: order.amount,
+          currency: order.currency,
+          name: 'NexERP',
+          description: `${form.organizationName.trim()} — Monthly Subscription`,
+          prefillEmail: form.ownerEmail.trim(),
+          prefillName: `${form.ownerFirstName} ${form.ownerLastName}`.trim(),
+        });
+        await apiRequest('/api/v1/billing/razorpay/verify-payment', {
+          method: 'POST',
+          body: JSON.stringify(rzpRes),
+        });
       }
 
       navigate('/app');
@@ -305,35 +310,7 @@ export function RegisterPage() {
         </ol>
 
         <div className="overflow-hidden rounded-xl border border-[#D4D0C7] bg-white p-7 shadow-[0_18px_50px_-24px_rgba(14,15,16,0.12)] sm:p-9">
-          {cashfreeResult ? (
-            <div className="space-y-4 text-center py-4">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-[#0F4C3A]" />
-              <h1 className="font-display text-2xl font-semibold text-[#0E0F10]">Workspace created &amp; Cashfree order ready</h1>
-              <p className="text-sm text-[#4B5056]">
-                Order <span className="font-mono font-medium text-[#0E0F10]">{cashfreeResult.orderId}</span> was created in Cashfree <strong className="uppercase">{cashfreeResult.environment}</strong>.
-              </p>
-              <div className="rounded-lg border border-[#E5E2DC] bg-[#FAF9F6] p-3 font-mono text-[11px] break-all text-[#4B5056]">
-                payment_session_id: {cashfreeResult.paymentSessionId}
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => openCashfreeCheckout(cashfreeResult.paymentSessionId, cashfreeResult.environment)}
-                  className="inline-flex items-center gap-2 rounded-md bg-[#0F4C3A] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B3A2C]"
-                >
-                  Open Cashfree checkout <ArrowRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/app/modules')}
-                  className="inline-flex items-center gap-2 rounded-md border border-[#D4D0C7] bg-white px-5 py-2.5 text-sm font-medium text-[#0E0F10] hover:bg-[#FAF9F6]"
-                >
-                  Pay later in billing
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit}>
               {error && (
                 <div className="mb-5 flex items-center gap-2 rounded-md border border-[#E6C5C5] bg-[#F9ECEC] px-3.5 py-2.5 text-[13px] text-[#8C2323]">
                   <AlertCircle className="h-4 w-4 shrink-0" />
@@ -584,7 +561,7 @@ export function RegisterPage() {
                 </div>
               )}
 
-              {/* STEP 5: PAYMENT METHOD (REAL CASHFREE — ZERO SIMULATION) */}
+              {/* STEP 5: PAYMENT METHOD (RAZORPAY ONLY) */}
               {step === 5 && (
                 <div className="space-y-5">
                   <div>
@@ -616,28 +593,28 @@ export function RegisterPage() {
 
                     <label
                       className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${
-                        paymentMode === 'cashfree' ? 'border-[#0F4C3A] bg-[#ECF3F0]/50' : 'border-[#E5E2DC] hover:border-[#D4D0C7]'
+                        paymentMode === 'razorpay' ? 'border-[#0F4C3A] bg-[#ECF3F0]/50' : 'border-[#E5E2DC] hover:border-[#D4D0C7]'
                       }`}
                     >
-                      <input type="radio" checked={paymentMode === 'cashfree'} onChange={() => setPaymentMode('cashfree')} className="mt-1 accent-[#0F4C3A]" />
+                      <input type="radio" checked={paymentMode === 'razorpay'} onChange={() => setPaymentMode('razorpay')} className="mt-1 accent-[#0F4C3A]" />
                       <div className="flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="flex items-center gap-2 text-sm font-semibold text-[#0E0F10]">
                             <CreditCard className="h-4 w-4 text-[#0F4C3A]" />
-                            Cashfree Payments (UPI · Cards · NetBanking)
+                            Razorpay (UPI · Cards · NetBanking)
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                              capabilities.cashfreeLive ? 'bg-[#E3F5EB] text-[#11643A]' : 'bg-[#FEF3E6] text-[#9A4A06]'
+                              capabilities.razorpayLive ? 'bg-[#E3F5EB] text-[#11643A]' : 'bg-[#FEF3E6] text-[#9A4A06]'
                             }`}
                           >
-                            {capabilities.cashfreeLive ? `LIVE · ${capabilities.cashfreeEnv.toUpperCase()}` : 'KEYS REQUIRED'}
+                            {capabilities.razorpayLive ? 'LIVE' : 'KEYS REQUIRED'}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-[#4B5056]">
-                          {capabilities.cashfreeLive
-                            ? 'Creates a real Cashfree payment order immediately after registration.'
-                            : 'Not simulated. Set NEXERP_CASHFREE_APP_ID and NEXERP_CASHFREE_SECRET_KEY on Render to enable live checkout.'}
+                          {capabilities.razorpayLive
+                            ? 'Opens Razorpay secure checkout immediately after registration and verifies payment server-side.'
+                            : 'Not simulated. Configure NEXERP_RAZORPAY_KEY_ID and NEXERP_RAZORPAY_KEY_SECRET on Render to enable live checkout.'}
                         </p>
                       </div>
                     </label>
@@ -672,12 +649,12 @@ export function RegisterPage() {
                 ) : (
                   <button
                     type="submit"
-                    disabled={submitting || (paymentMode === 'cashfree' && !capabilities.cashfreeLive)}
+                    disabled={submitting || (paymentMode === 'razorpay' && !capabilities.razorpayLive)}
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#0F4C3A] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
                   >
                     {submitting
                       ? 'Creating workspace...'
-                      : paymentMode === 'cashfree'
+                      : paymentMode === 'razorpay'
                         ? `Create & pay ${formatUsdInCurrency(estimatedTotal, form.currency)}`
                         : 'Start 14-day free trial'}
                     {!submitting && <ArrowRight className="h-3.5 w-3.5" />}
@@ -685,7 +662,6 @@ export function RegisterPage() {
                 )}
               </div>
             </form>
-          )}
         </div>
       </main>
     </div>
