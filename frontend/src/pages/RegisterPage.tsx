@@ -614,7 +614,7 @@ export function RegisterPage() {
                         <p className="mt-0.5 text-xs text-[#4B5056]">
                           {capabilities.razorpayLive
                             ? 'Opens Razorpay secure checkout immediately after registration and verifies payment server-side.'
-                            : 'Not simulated. Configure NEXERP_RAZORPAY_KEY_ID and NEXERP_RAZORPAY_KEY_SECRET on Render to enable live checkout.'}
+                            : 'Online payments are temporarily unavailable. Please start a 14-day free trial.'}
                         </p>
                       </div>
                     </label>

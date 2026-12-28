@@ -1,8 +1,8 @@
 package com.nexerp.platform.billing.controller;
 
-import com.nexerp.common.exception.ForbiddenException;
 import com.nexerp.common.exception.UnauthorizedException;
-import com.nexerp.platform.billing.dto.BillingDtos.*;
+import com.nexerp.platform.billing.dto.BillingDtos.SubscriptionDetailsResponse;
+import com.nexerp.platform.billing.dto.BillingDtos.WebhookEventRequest;
 import com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle;
 import com.nexerp.platform.billing.entity.TenantSubscription.Provider;
 import com.nexerp.platform.billing.service.BillingService;
@@ -10,7 +10,6 @@ import com.nexerp.platform.billing.service.RazorpayPaymentService;
 import com.nexerp.platform.notification.service.EmailService;
 import com.nexerp.platform.security.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -131,7 +130,7 @@ public class BillingController {
             ));
         } catch (SecurityException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                "message", "Razorpay authentication failed. Verify NEXERP_RAZORPAY_KEY_ID and NEXERP_RAZORPAY_KEY_SECRET."
+                "message", "Payment gateway authentication failed. Please contact support."
             ));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
@@ -191,19 +190,6 @@ public class BillingController {
     @GetMapping("/subscription")
     public SubscriptionDetailsResponse getSubscription(@AuthenticationPrincipal AuthenticatedUser user) {
         return billingService.getDetails(user.tenantId());
-    }
-
-    @PostMapping("/checkout")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    public SubscriptionDetailsResponse checkout(
-        @AuthenticationPrincipal AuthenticatedUser user,
-        @Valid @RequestBody CheckoutRequest request,
-        HttpServletRequest httpRequest
-    ) {
-        if (razorpayPaymentService != null && razorpayPaymentService.isLive()) {
-            throw new ForbiddenException("Simulated checkout is disabled when Razorpay is active. Please pay via Razorpay.");
-        }
-        return billingService.checkout(user.tenantId(), user.userId(), request, httpRequest.getRemoteAddr());
     }
 
     @PostMapping("/cancel")

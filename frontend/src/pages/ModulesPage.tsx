@@ -112,59 +112,53 @@ export function ModulesPage() {
     if (isPaidThroughCurrentPeriod) {
       return;
     }
+    if (!capabilities.razorpayLive) {
+      setError('Online payments are currently unavailable. Please try again shortly.');
+      return;
+    }
     setBillingBusy(true);
     setError('');
     try {
-      if (capabilities.razorpayLive) {
-        const order = await apiRequest<{
-          order_id: string;
-          amount: number;
-          currency: string;
-          key_id: string;
-        }>('/api/v1/billing/razorpay/create-order', {
-          method: 'POST',
-          body: JSON.stringify({ billingCycle: cycle }),
-        });
+      const order = await apiRequest<{
+        order_id: string;
+        amount: number;
+        currency: string;
+        key_id: string;
+      }>('/api/v1/billing/razorpay/create-order', {
+        method: 'POST',
+        body: JSON.stringify({ billingCycle: cycle }),
+      });
 
-        const rzpRes = await openRazorpayCheckout({
-          keyId: order.key_id,
-          orderId: order.order_id,
-          amountPaise: order.amount,
-          currency: order.currency,
-          name: 'NexERP',
-          description: `NexERP ${cycle} Subscription`,
-          prefillEmail: user?.email ?? '',
-          prefillName: user?.email ?? '',
-        });
+      const rzpRes = await openRazorpayCheckout({
+        keyId: order.key_id,
+        orderId: order.order_id,
+        amountPaise: order.amount,
+        currency: order.currency,
+        name: 'NexERP',
+        description: `NexERP ${cycle} Subscription`,
+        prefillEmail: user?.email ?? '',
+        prefillName: user?.email ?? '',
+      });
 
-        const verified = await apiRequest<{
-          verified: boolean;
-          orderId: string;
-          paymentId: string;
-          message?: string;
-          subscription?: SubscriptionDetails;
-        }>('/api/v1/billing/razorpay/verify-payment', {
-          method: 'POST',
-          body: JSON.stringify(rzpRes),
-        });
+      const verified = await apiRequest<{
+        verified: boolean;
+        orderId: string;
+        paymentId: string;
+        message?: string;
+        subscription?: SubscriptionDetails;
+      }>('/api/v1/billing/razorpay/verify-payment', {
+        method: 'POST',
+        body: JSON.stringify(rzpRes),
+      });
 
-        if (!verified.verified) {
-          setError(verified.message || 'Payment verification failed.');
-          return;
-        }
-        if (verified.subscription) setSubscription(verified.subscription);
-        await refreshMe();
-        await load();
-        notify(`Razorpay payment verified (${verified.paymentId})`);
+      if (!verified.verified) {
+        setError(verified.message || 'Payment verification failed.');
         return;
       }
-
-      const updated = await apiRequest<SubscriptionDetails>('/api/v1/billing/checkout', {
-        method: 'POST',
-        body: JSON.stringify({ billingCycle: cycle, provider: 'SIMULATED' }),
-      });
-      setSubscription(updated);
-      notify(`Sandbox subscription activated (${cycle})`);
+      if (verified.subscription) setSubscription(verified.subscription);
+      await refreshMe();
+      await load();
+      notify(`Payment verified (${verified.paymentId})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
@@ -241,13 +235,12 @@ export function ModulesPage() {
                   {subscription.status}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                    capabilities.razorpayLive
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${capabilities.razorpayLive
                       ? 'bg-[#E3F5EB] text-[#11643A]'
-                      : 'bg-[#FEF3E6] text-[#9A4A06]'
-                  }`}
+                      : 'bg-[#F3F1EC] text-[#6B7076]'
+                    }`}
                 >
-                  {capabilities.razorpayLive ? 'LIVE · RAZORPAY' : 'SANDBOX MODE'}
+                  {capabilities.razorpayLive ? 'RAZORPAY SECURED' : 'PAYMENTS UNAVAILABLE'}
                 </span>
               </div>
               <p className="text-xs text-[#6B7076]">
@@ -276,18 +269,16 @@ export function ModulesPage() {
                       <button
                         type="button"
                         onClick={() => setCycle('MONTHLY')}
-                        className={`rounded-md px-3 py-1.5 font-medium transition ${
-                          cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
-                        }`}
+                        className={`rounded-md px-3 py-1.5 font-medium transition ${cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
+                          }`}
                       >
                         Monthly
                       </button>
                       <button
                         type="button"
                         onClick={() => setCycle('ANNUAL')}
-                        className={`rounded-md px-3 py-1.5 font-medium transition ${
-                          cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
-                        }`}
+                        className={`rounded-md px-3 py-1.5 font-medium transition ${cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
+                          }`}
                       >
                         Annual (-20%)
                       </button>
@@ -295,16 +286,16 @@ export function ModulesPage() {
 
                     <button
                       type="button"
-                      disabled={billingBusy}
+                      disabled={billingBusy || !capabilities.razorpayLive}
                       onClick={handleCheckout}
                       className="rounded-lg bg-[#0F4C3A] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
                     >
                       {billingBusy
                         ? 'Processing...'
-                        : `${capabilities.razorpayLive ? 'Pay with Razorpay' : 'Simulate'} ${formatUsdInCurrency(
-                            cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
-                            subscription.currency
-                          )}`}
+                        : `Pay Now ${formatUsdInCurrency(
+                          cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
+                          subscription.currency
+                        )}`}
                     </button>
                   </>
                 )}
@@ -364,7 +355,7 @@ export function ModulesPage() {
               {canManage && (
                 <button
                   type="button"
-                  disabled={billingBusy}
+                  disabled={billingBusy || !capabilities.razorpayLive}
                   onClick={handleCheckout}
                   className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
                 >
@@ -384,9 +375,8 @@ export function ModulesPage() {
           {summary.modules.map((mod) => (
             <div
               key={mod.code}
-              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${
-                mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
-              }`}
+              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -417,11 +407,10 @@ export function ModulesPage() {
 
               <div className="mt-5 flex items-center justify-between border-t border-[#E5E2DC] pt-4">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                    mod.enabled
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${mod.enabled
                       ? 'bg-[#ECF3F0] text-[#0F4C3A]'
                       : 'bg-[#F3F1EC] text-[#6B7076]'
-                  }`}
+                    }`}
                 >
                   {mod.core ? (
                     <>
@@ -440,11 +429,10 @@ export function ModulesPage() {
                   <button
                     disabled={busyCode === mod.code}
                     onClick={() => toggle(mod.code, !mod.enabled)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
-                      mod.enabled
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${mod.enabled
                         ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
                         : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
-                    }`}
+                      }`}
                   >
                     {busyCode === mod.code
                       ? 'Saving...'

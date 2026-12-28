@@ -5,7 +5,6 @@ import com.nexerp.common.exception.ConflictException;
 import com.nexerp.common.exception.UnauthorizedException;
 import com.nexerp.common.sequence.DocumentSequenceService;
 import com.nexerp.platform.audit.service.AuditService;
-import com.nexerp.platform.billing.dto.BillingDtos.CheckoutRequest;
 import com.nexerp.platform.billing.dto.BillingDtos.SubscriptionDetailsResponse;
 import com.nexerp.platform.billing.dto.BillingDtos.WebhookEventRequest;
 import com.nexerp.platform.billing.entity.BillingInvoice;
@@ -24,7 +23,6 @@ import com.nexerp.platform.tenant.repository.TenantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,36 +64,62 @@ class BillingServiceTest {
     }
 
     @Test
-    void checkout_annual_appliesTwentyPercentDiscountAndCreatesPaidInvoice() throws Exception {
+    void prepareRazorpayOrder_annual_computesServerSideDiscountedAmount() throws Exception {
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(moduleSubscriptionService.getSubscriptionSummary(tenantId))
             .thenReturn(new TenantSubscriptionSummary("USD", new BigDecimal("100.00"), 4, List.of()));
         when(subscriptionRepository.findByTenantIdForUpdate(tenantId)).thenReturn(Optional.empty());
-        when(subscriptionRepository.findByTenant_Id(tenantId)).thenReturn(Optional.empty());
-        when(invoiceRepository.findOpenByTenantIdForUpdate(tenantId)).thenReturn(Optional.empty());
         when(subscriptionRepository.save(any(TenantSubscription.class))).thenAnswer(inv -> {
             TenantSubscription s = inv.getArgument(0);
             try { setId(s, UUID.randomUUID()); } catch (Exception ex) { throw new RuntimeException(ex); }
             return s;
         });
+        when(invoiceRepository.findOpenByTenantIdForUpdate(tenantId)).thenReturn(Optional.empty());
         when(sequenceService.nextNumber(tenantId, "SAAS")).thenReturn("SAAS-2026-0001");
         when(invoiceRepository.save(any(BillingInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(invoiceRepository.findAllByTenant_IdOrderByIssuedAtDesc(tenantId)).thenReturn(List.of());
 
-        SubscriptionDetailsResponse res = billingService.checkout(
-            tenantId, userId, new CheckoutRequest(BillingCycle.ANNUAL, Provider.SIMULATED), "127.0.0.1"
+        var prepared = billingService.prepareRazorpayOrder(tenantId, BillingCycle.ANNUAL);
+
+        assertEquals(BillingCycle.ANNUAL, prepared.billingCycle());
+        assertEquals(0, new BigDecimal("960.00").compareTo(prepared.invoice().getAmount()));
+        assertEquals(96000L, prepared.amountPaise());
+        assertEquals("SAAS-2026-0001", prepared.invoice().getInvoiceNumber());
+        assertEquals(BillingInvoice.Status.OPEN, prepared.invoice().getStatus());
+    }
+
+    @Test
+    void settleVerifiedRazorpayOrder_marksInvoicePaidAndClearsPendingBill() throws Exception {
+        TenantSubscription sub = new TenantSubscription(tenant, "USD", new BigDecimal("19.00"), null);
+        setId(sub, UUID.randomUUID());
+
+        BillingInvoice bill = new BillingInvoice(
+            tenant, "SAAS-2026-0002", "NexERP bill", BillingCycle.MONTHLY, Provider.RAZORPAY,
+            "USD", new BigDecimal("19.00"), BillingInvoice.Status.OPEN, null, null
+        );
+        PaymentTransaction tx = new PaymentTransaction(
+            tenant, bill, Provider.RAZORPAY, "order_ok", new BigDecimal("19.00"), "USD"
+        );
+
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(subscriptionRepository.findByTenantIdForUpdate(tenantId)).thenReturn(Optional.of(sub));
+        when(paymentTransactionRepository.findForUpdateByProviderAndOrderId(Provider.RAZORPAY, "order_ok"))
+            .thenReturn(Optional.of(tx));
+        when(invoiceRepository.existsByExternalReference("pay_ok")).thenReturn(false);
+        when(moduleSubscriptionService.getSubscriptionSummary(tenantId))
+            .thenReturn(new TenantSubscriptionSummary("USD", new BigDecimal("19.00"), 2, List.of()));
+        when(invoiceRepository.save(any(BillingInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(invoiceRepository.findAllByTenant_IdOrderByIssuedAtDesc(tenantId)).thenReturn(List.of(bill));
+
+        SubscriptionDetailsResponse res = billingService.settleVerifiedRazorpayOrder(
+            tenantId, userId, "order_ok", "pay_ok", "127.0.0.1"
         );
 
         assertEquals(Status.ACTIVE, res.status());
-        assertEquals(BillingCycle.ANNUAL, res.billingCycle());
-        assertEquals(Provider.SIMULATED, res.provider());
-        assertEquals(0, new BigDecimal("960.00").compareTo(res.effectiveAnnualTotal()));
-
-        ArgumentCaptor<BillingInvoice> invCaptor = ArgumentCaptor.forClass(BillingInvoice.class);
-        verify(invoiceRepository).save(invCaptor.capture());
-        assertEquals("SAAS-2026-0001", invCaptor.getValue().getInvoiceNumber());
-        assertEquals(0, new BigDecimal("960.00").compareTo(invCaptor.getValue().getAmount()));
-        assertEquals(BillingInvoice.Status.PAID, invCaptor.getValue().getStatus());
+        assertEquals(Provider.RAZORPAY, res.provider());
+        assertNull(res.pendingBill());
+        assertEquals(BillingInvoice.Status.PAID, bill.getStatus());
+        assertNotNull(bill.getPaidAt());
+        assertEquals(PaymentTransaction.Status.PAID, tx.getStatus());
     }
 
     @Test

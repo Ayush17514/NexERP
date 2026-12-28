@@ -31,7 +31,7 @@ public class TenantSubscription {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private Provider provider = Provider.SIMULATED;
+    private Provider provider = Provider.RAZORPAY;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -73,7 +73,7 @@ public class TenantSubscription {
         this.currency = currency;
         this.monthlyTotal = monthlyTotal;
         this.billingCycle = BillingCycle.MONTHLY;
-        this.provider = Provider.SIMULATED;
+        this.provider = Provider.RAZORPAY;
         this.status = Status.TRIALING;
         this.trialEndsAt = trialEndsAt;
         this.currentPeriodEnd = trialEndsAt;
