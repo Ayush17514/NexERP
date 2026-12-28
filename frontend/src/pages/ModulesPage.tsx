@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUsdInCurrency } from '../utils/currency';
 import { openCashfreeCheckout } from '../utils/cashfree';
+import { openRazorpayCheckout } from '../utils/razorpay';
 import type { TenantSubscriptionSummary } from '../types';
 
 type BillingCycle = 'MONTHLY' | 'ANNUAL';
@@ -83,7 +84,9 @@ export function ModulesPage() {
       }
       if (capRes) {
         setCapabilities(capRes);
-        if (capRes.cashfreeLive) {
+        if (capRes.razorpayLive) {
+          setProvider('RAZORPAY');
+        } else if (capRes.cashfreeLive) {
           setProvider('CASHFREE');
         } else if (capRes.stripeLive) {
           setProvider('STRIPE');
@@ -152,6 +155,52 @@ export function ModulesPage() {
     setBillingBusy(true);
     setError('');
     try {
+      if (provider === 'RAZORPAY' && capabilities.razorpayLive) {
+        const order = await apiRequest<{
+          order_id: string;
+          amount: number;
+          currency: string;
+          key_id: string;
+        }>('/api/v1/billing/razorpay/create-order', {
+          method: 'POST',
+          body: JSON.stringify({ billingCycle: cycle }),
+        });
+
+        const rzpRes = await openRazorpayCheckout({
+          keyId: order.key_id,
+          orderId: order.order_id,
+          amountPaise: order.amount,
+          currency: order.currency,
+          name: 'NexERP',
+          description: `NexERP ${cycle} Subscription`,
+          prefillEmail: user?.email ?? '',
+          prefillName: user?.email ?? '',
+        });
+
+        const verified = await apiRequest<{
+          verified: boolean;
+          orderId: string;
+          paymentId: string;
+          message?: string;
+          subscription?: SubscriptionDetails;
+        }>('/api/v1/billing/razorpay/verify-payment', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...rzpRes,
+            billingCycle: cycle,
+          }),
+        });
+
+        if (!verified.verified) {
+          setError(verified.message || 'Payment verification failed.');
+          return;
+        }
+        if (verified.subscription) setSubscription(verified.subscription);
+        await refreshMe();
+        await load();
+        notify(`Razorpay payment verified (${verified.paymentId})`);
+        return;
+      }
       if (provider === 'CASHFREE' && capabilities.cashfreeLive) {
         const order = await apiRequest<{
           configured: boolean;
@@ -267,16 +316,18 @@ export function ModulesPage() {
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                    capabilities.cashfreeLive || capabilities.stripeLive
+                    capabilities.razorpayLive || capabilities.cashfreeLive || capabilities.stripeLive
                       ? 'bg-[#E3F5EB] text-[#11643A]'
                       : 'bg-[#FEF3E6] text-[#9A4A06]'
                   }`}
                 >
-                  {capabilities.cashfreeLive
-                    ? `LIVE · CASHFREE (${capabilities.cashfreeEnv.toUpperCase()})`
-                    : capabilities.stripeLive
-                      ? 'LIVE · STRIPE'
-                      : 'SANDBOX MODE'}
+                  {capabilities.razorpayLive
+                    ? 'LIVE · RAZORPAY'
+                    : capabilities.cashfreeLive
+                      ? `LIVE · CASHFREE (${capabilities.cashfreeEnv.toUpperCase()})`
+                      : capabilities.stripeLive
+                        ? 'LIVE · STRIPE'
+                        : 'SANDBOX MODE'}
                 </span>
               </div>
               <p className="text-xs text-[#6B7076]">
@@ -334,7 +385,7 @@ export function ModulesPage() {
                 >
                   {billingBusy
                     ? 'Processing...'
-                    : `${(provider === 'CASHFREE' && capabilities.cashfreeLive) || (provider === 'STRIPE' && capabilities.stripeLive) ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
+                    : `${(provider === 'RAZORPAY' && capabilities.razorpayLive) || (provider === 'CASHFREE' && capabilities.cashfreeLive) || (provider === 'STRIPE' && capabilities.stripeLive) ? 'Pay' : 'Simulate'} ${formatUsdInCurrency(
                         cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
                         subscription.currency
                       )}`}

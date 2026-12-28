@@ -4,6 +4,7 @@ import com.nexerp.common.exception.UnauthorizedException;
 import com.nexerp.platform.billing.dto.BillingDtos.*;
 import com.nexerp.platform.billing.service.BillingService;
 import com.nexerp.platform.billing.service.CashfreePaymentService;
+import com.nexerp.platform.billing.service.RazorpayPaymentService;
 import com.nexerp.platform.billing.service.StripeCheckoutService;
 import com.nexerp.platform.notification.service.EmailService;
 import com.nexerp.platform.security.AuthenticatedUser;
@@ -32,6 +33,7 @@ public class BillingController {
     private final BillingService billingService;
     private final StripeCheckoutService stripeCheckoutService;
     private final CashfreePaymentService cashfreePaymentService;
+    private final RazorpayPaymentService razorpayPaymentService;
     private final EmailService emailService;
     private final ObjectMapper objectMapper;
     private final String webhookSecret;
@@ -41,6 +43,7 @@ public class BillingController {
         BillingService billingService,
         StripeCheckoutService stripeCheckoutService,
         CashfreePaymentService cashfreePaymentService,
+        RazorpayPaymentService razorpayPaymentService,
         EmailService emailService,
         ObjectMapper objectMapper,
         @Value("${nexerp.billing.webhook-secret:}") String webhookSecret
@@ -48,6 +51,7 @@ public class BillingController {
         this.billingService = billingService;
         this.stripeCheckoutService = stripeCheckoutService;
         this.cashfreePaymentService = cashfreePaymentService;
+        this.razorpayPaymentService = razorpayPaymentService;
         this.emailService = emailService;
         this.objectMapper = objectMapper;
         this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
@@ -58,7 +62,7 @@ public class BillingController {
         ObjectMapper objectMapper,
         String webhookSecret
     ) {
-        this(billingService, null, null, null, objectMapper, webhookSecret);
+        this(billingService, null, null, null, null, objectMapper, webhookSecret);
     }
 
     @GetMapping("/capabilities")
@@ -67,7 +71,7 @@ public class BillingController {
             "stripeLive", stripeCheckoutService != null && stripeCheckoutService.isLive(),
             "cashfreeLive", cashfreePaymentService != null && cashfreePaymentService.isLive(),
             "cashfreeEnv", cashfreePaymentService != null ? cashfreePaymentService.getEnvironment() : "sandbox",
-            "razorpayLive", false,
+            "razorpayLive", razorpayPaymentService != null && razorpayPaymentService.isLive(),
             "emailLive", emailService != null && emailService.isLive()
         );
     }
@@ -196,6 +200,168 @@ public class BillingController {
             "orderStatus", order.orderStatus(),
             "orderAmount", order.orderAmount(),
             "orderCurrency", order.orderCurrency(),
+            "subscription", updated
+        ));
+    }
+
+    public record RazorpayOrderRequest(
+        String billingCycle,
+        Long amountPaise,
+        String currency,
+        String receipt
+    ) {}
+
+    public record RazorpayVerifyRequest(
+        String razorpay_order_id,
+        String razorpay_payment_id,
+        String razorpay_signature,
+        String billingCycle
+    ) {}
+
+    @PostMapping("/razorpay/create-order")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> createRazorpayOrder(
+        @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestBody(required = false) RazorpayOrderRequest request
+    ) {
+        if (razorpayPaymentService == null || !razorpayPaymentService.isLive()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "configured", false,
+                "message", "Razorpay is not configured on the server. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."
+            ));
+        }
+        String cycle = (request != null && "ANNUAL".equalsIgnoreCase(request.billingCycle())) ? "ANNUAL" : "MONTHLY";
+        var billingCycleEnum = "ANNUAL".equals(cycle)
+            ? com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.ANNUAL
+            : com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.MONTHLY;
+
+        SubscriptionDetailsResponse details = billingService.getDetails(user.tenantId());
+        var pendingBill = billingService.ensurePendingBillForCheckout(user.tenantId(), billingCycleEnum);
+        java.math.BigDecimal usdAmount = "ANNUAL".equals(cycle) ? details.effectiveAnnualTotal() : details.monthlyTotal();
+        java.math.BigDecimal rate = switch (details.currency().toUpperCase()) {
+            case "INR" -> new java.math.BigDecimal("85.00");
+            case "EUR" -> new java.math.BigDecimal("0.92");
+            case "GBP" -> new java.math.BigDecimal("0.79");
+            default -> java.math.BigDecimal.ONE;
+        };
+        java.math.BigDecimal displayAmount = usdAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        long computedPaise = displayAmount.multiply(new java.math.BigDecimal("100"))
+            .setScale(0, java.math.RoundingMode.HALF_UP)
+            .longValue();
+        long amountPaise = (request != null && request.amountPaise() != null)
+            ? request.amountPaise()
+            : computedPaise;
+        if (amountPaise < 100L) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "message", "Minimum Razorpay order amount is 100 paise (INR 1.00)."
+            ));
+        }
+        String currency = (request != null && request.currency() != null && !request.currency().isBlank())
+            ? request.currency().trim().toUpperCase()
+            : details.currency();
+        String receipt = (request != null && request.receipt() != null && !request.receipt().isBlank())
+            ? request.receipt().trim()
+            : pendingBill.getInvoiceNumber();
+
+        try {
+            var orderOpt = razorpayPaymentService.createOrder(
+                amountPaise, currency, receipt, user.tenantId().toString(), cycle
+            );
+            if (orderOpt.isEmpty()) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "message", "Failed to create Razorpay order."
+                ));
+            }
+            var order = orderOpt.get();
+            billingService.recordPaymentInitiated(
+                user.tenantId(),
+                pendingBill,
+                com.nexerp.platform.billing.entity.TenantSubscription.Provider.RAZORPAY,
+                order.orderId(),
+                displayAmount,
+                order.currency()
+            );
+            return ResponseEntity.ok(Map.of(
+                "order_id", order.orderId(),
+                "amount", order.amountPaise(),
+                "currency", order.currency(),
+                "key_id", order.keyId()
+            ));
+        } catch (SecurityException ex) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).body(Map.of(
+                "message", "Razorpay authentication failed. Verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/razorpay/verify-payment")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> verifyRazorpayPayment(
+        @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestBody(required = false) RazorpayVerifyRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        if (razorpayPaymentService == null || !razorpayPaymentService.isLive()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "verified", false,
+                "message", "Razorpay is not configured on the server."
+            ));
+        }
+        if (request == null
+            || request.razorpay_order_id() == null || request.razorpay_order_id().isBlank()
+            || request.razorpay_payment_id() == null || request.razorpay_payment_id().isBlank()
+            || request.razorpay_signature() == null || request.razorpay_signature().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                "verified", false,
+                "message", "Missing required fields: razorpay_order_id, razorpay_payment_id, razorpay_signature."
+            ));
+        }
+        boolean valid = razorpayPaymentService.verifySignature(
+            request.razorpay_order_id(),
+            request.razorpay_payment_id(),
+            request.razorpay_signature()
+        );
+        if (!valid) {
+            billingService.markPaymentAttemptFailed(
+                com.nexerp.platform.billing.entity.TenantSubscription.Provider.RAZORPAY,
+                request.razorpay_order_id(),
+                false
+            );
+            return ResponseEntity.badRequest().body(Map.of(
+                "verified", false,
+                "message", "Invalid Razorpay payment signature. Payment not verified."
+            ));
+        }
+        var cycle = "ANNUAL".equalsIgnoreCase(request.billingCycle())
+            ? com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.ANNUAL
+            : com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.MONTHLY;
+        SubscriptionDetailsResponse details = billingService.getDetails(user.tenantId());
+        java.math.BigDecimal usdAmount = cycle == com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle.ANNUAL
+            ? details.effectiveAnnualTotal()
+            : details.monthlyTotal();
+        java.math.BigDecimal rate = switch (details.currency().toUpperCase()) {
+            case "INR" -> new java.math.BigDecimal("85.00");
+            case "EUR" -> new java.math.BigDecimal("0.92");
+            case "GBP" -> new java.math.BigDecimal("0.79");
+            default -> java.math.BigDecimal.ONE;
+        };
+        java.math.BigDecimal paidAmount = usdAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        var updated = billingService.activateVerifiedRazorpayPayment(
+            user.tenantId(),
+            user.userId(),
+            request.razorpay_order_id().trim(),
+            request.razorpay_payment_id().trim(),
+            cycle,
+            paidAmount,
+            details.currency(),
+            httpRequest.getRemoteAddr()
+        );
+        return ResponseEntity.ok(Map.of(
+            "verified", true,
+            "orderId", request.razorpay_order_id().trim(),
+            "paymentId", request.razorpay_payment_id().trim(),
             "subscription", updated
         ));
     }

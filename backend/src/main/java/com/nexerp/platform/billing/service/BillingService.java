@@ -335,6 +335,104 @@ public class BillingService {
         return buildResponse(tenantId, sub, null);
     }
 
+    /**
+     * Atomically settles a verified Razorpay payment inside a single ACID transaction
+     * with pessimistic row locking on tenant_subscriptions, payment_transactions, and billing_invoices.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SubscriptionDetailsResponse activateVerifiedRazorpayPayment(
+        UUID tenantId,
+        UUID actorUserId,
+        String orderId,
+        String paymentId,
+        BillingCycle billingCycle,
+        BigDecimal paidAmount,
+        String paidCurrency,
+        String ipAddress
+    ) {
+        Tenant tenant = requireTenant(tenantId);
+
+        TenantSubscription sub = subscriptionRepository.findByTenantIdForUpdate(tenantId)
+            .orElseGet(() -> subscriptionRepository.save(new TenantSubscription(
+                tenant, tenant.getCurrency(), BigDecimal.ZERO, null
+            )));
+
+        Optional<PaymentTransaction> txOpt = paymentTransactionRepository
+            .findForUpdateByProviderAndOrderId(Provider.RAZORPAY, orderId);
+        if (invoiceRepository.existsByExternalReference(paymentId)
+            || (txOpt.isPresent() && txOpt.get().getStatus() == PaymentTransaction.Status.PAID)) {
+            return buildResponse(tenantId, sub, invoiceRepository.findByTenant_IdAndStatus(tenantId, BillingInvoice.Status.OPEN).orElse(null));
+        }
+
+        TenantSubscriptionSummary moduleSummary = moduleSubscriptionService.getSubscriptionSummary(tenantId);
+        BigDecimal monthlyTotal = moduleSummary.estimatedMonthlyTotal();
+        BigDecimal chargeAmountUsd = billingCycle == BillingCycle.ANNUAL
+            ? calculateAnnualTotal(monthlyTotal)
+            : monthlyTotal.setScale(2, RoundingMode.HALF_UP);
+
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime nextPeriodEnd = billingCycle == BillingCycle.ANNUAL
+            ? now.plusYears(1)
+            : now.plusMonths(1);
+
+        sub.setBillingCycle(billingCycle);
+        sub.setProvider(Provider.RAZORPAY);
+        sub.setStatus(Status.ACTIVE);
+        sub.setCurrency(tenant.getCurrency());
+        sub.setMonthlyTotal(monthlyTotal);
+        sub.setCurrentPeriodEnd(nextPeriodEnd);
+        sub.setCanceledAt(null);
+        sub.setExternalSubscriptionId(orderId);
+        subscriptionRepository.save(sub);
+
+        String desc = "NexERP " + moduleSummary.activeCount() + " active modules ("
+            + billingCycle.name() + " via RAZORPAY — paid " + paidCurrency + " " + paidAmount.toPlainString() + ")";
+
+        BillingInvoice bill = invoiceRepository.findOpenByTenantIdForUpdate(tenantId).orElse(null);
+        String invoiceNumber;
+        if (bill != null) {
+            bill.markPaid(Provider.RAZORPAY, billingCycle, chargeAmountUsd, desc, paymentId, now);
+            bill.setPeriod(now, nextPeriodEnd, bill.getDueDate() != null ? bill.getDueDate() : now);
+            bill = invoiceRepository.save(bill);
+            invoiceNumber = bill.getInvoiceNumber();
+        } else {
+            invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
+            bill = new BillingInvoice(
+                tenant,
+                invoiceNumber,
+                desc,
+                billingCycle,
+                Provider.RAZORPAY,
+                tenant.getCurrency(),
+                chargeAmountUsd,
+                BillingInvoice.Status.PAID,
+                paymentId,
+                now
+            );
+            bill.setPeriod(now, nextPeriodEnd, now);
+            bill = invoiceRepository.save(bill);
+        }
+
+        if (txOpt.isPresent()) {
+            PaymentTransaction tx = txOpt.get();
+            tx.markPaid(paymentId, now);
+            paymentTransactionRepository.save(tx);
+        } else {
+            PaymentTransaction tx = new PaymentTransaction(tenant, bill, Provider.RAZORPAY, orderId, paidAmount, paidCurrency);
+            tx.markPaid(paymentId, now);
+            paymentTransactionRepository.save(tx);
+        }
+
+        auditService.record(
+            tenant, actorUserId, "SUBSCRIPTION_ACTIVATED", "BILLING", sub.getId().toString(),
+            "Verified Razorpay payment " + paymentId + " (order " + orderId + ", " + paidCurrency + " "
+                + paidAmount.toPlainString() + ") — settled " + invoiceNumber + " (" + billingCycle + ")",
+            ipAddress
+        );
+
+        return buildResponse(tenantId, sub, null);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SubscriptionDetailsResponse cancel(UUID tenantId, UUID actorUserId, String ipAddress) {
         Tenant tenant = requireTenant(tenantId);
