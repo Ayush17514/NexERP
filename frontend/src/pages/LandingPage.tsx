@@ -150,6 +150,7 @@ export function LandingPage() {
             <a href="#ribbon" className="transition hover:text-[#0E0F10]">Pricing</a>
             <a href="#plate" className="transition hover:text-[#0E0F10]">Workspace</a>
             <a href="#specs" className="transition hover:text-[#0E0F10]">Architecture</a>
+            <Link to="/docs" className="transition hover:text-[#0E0F10]">Docs</Link>
             <a href="#contact" className="transition hover:text-[#0E0F10]">Contact</a>
           </nav>
 

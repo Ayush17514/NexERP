@@ -24,6 +24,7 @@ import { ModulesPage } from './pages/ModulesPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { LegalPage } from './pages/LegalPage';
+import { DocsPage } from './pages/DocsPage';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -53,6 +54,7 @@ export function App() {
               <Route path="/terms" element={<LegalPage type="terms" />} />
               <Route path="/privacy" element={<LegalPage type="privacy" />} />
               <Route path="/refund" element={<LegalPage type="refund" />} />
+              <Route path="/docs" element={<DocsPage />} />
               <Route path="/app" element={<ProtectedRoutes />}>
                 <Route index element={<DashboardPage />} />
                 <Route path="inventory" element={<ModuleGuard moduleCode="INVENTORY" moduleName="Inventory"><InventoryPage /></ModuleGuard>} />
