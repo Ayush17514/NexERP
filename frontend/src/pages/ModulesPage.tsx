@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Blocks, Check, CreditCard, Lock, Receipt } from 'lucide-react';
+import { Blocks, Check, CreditCard, Lock, Receipt, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUsdInCurrency } from '../utils/currency';
-import { openRazorpayCheckout } from '../utils/razorpay';
+import { PaymentCancelledError, openRazorpayCheckout } from '../utils/razorpay';
 import type { TenantSubscriptionSummary } from '../types';
 
 type BillingCycle = 'MONTHLY' | 'ANNUAL';
@@ -44,6 +44,21 @@ interface SubscriptionDetails {
   invoices: BillingInvoiceItem[];
 }
 
+function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(iso));
+}
+
+const INVOICE_STATUS_STYLE: Record<string, string> = {
+  PAID: 'bg-[#ECF3F0] text-[#0F4C3A]',
+  OPEN: 'bg-[#FEF3E6] text-[#9A4A06]',
+  VOID: 'bg-[#F3F1EC] text-[#6B7076]',
+  FAILED: 'bg-[#FCECEB] text-[#9F2B23]',
+};
+
 export function ModulesPage() {
   const { user, refreshMe } = useAuth();
   const { notify } = useToast();
@@ -61,9 +76,9 @@ export function ModulesPage() {
   const canManage = user?.roles.some((r) => r === 'OWNER' || r === 'ADMIN') ?? false;
   const isPaidThroughCurrentPeriod = Boolean(
     subscription &&
-    subscription.status === 'ACTIVE' &&
-    subscription.currentPeriodEnd &&
-    new Date(subscription.currentPeriodEnd).getTime() > Date.now()
+      subscription.status === 'ACTIVE' &&
+      subscription.currentPeriodEnd &&
+      new Date(subscription.currentPeriodEnd).getTime() > Date.now()
   );
 
   const load = async () => {
@@ -76,7 +91,7 @@ export function ModulesPage() {
       setSummary(modRes);
       if (subRes) {
         setSubscription(subRes);
-        setCycle(subRes.billingCycle);
+        setCycle(subRes.pendingBill?.billingCycle ?? subRes.billingCycle);
       }
       if (capRes) setCapabilities(capRes);
     } catch (err) {
@@ -109,9 +124,7 @@ export function ModulesPage() {
   };
 
   const handleCheckout = async () => {
-    if (isPaidThroughCurrentPeriod) {
-      return;
-    }
+    if (isPaidThroughCurrentPeriod) return;
     if (!capabilities.razorpayLive) {
       setError('Online payments are currently unavailable. Please try again shortly.');
       return;
@@ -135,7 +148,7 @@ export function ModulesPage() {
         amountPaise: order.amount,
         currency: order.currency,
         name: 'NexERP',
-        description: `NexERP ${cycle} Subscription`,
+        description: `NexERP ${cycle === 'ANNUAL' ? 'Annual' : 'Monthly'} Subscription`,
         prefillEmail: user?.email ?? '',
         prefillName: user?.email ?? '',
       });
@@ -160,6 +173,10 @@ export function ModulesPage() {
       await load();
       notify(`Payment verified (${verified.paymentId})`);
     } catch (err) {
+      if (err instanceof PaymentCancelledError) {
+        notify('Checkout closed — no charge was made.');
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
       setBillingBusy(false);
@@ -174,7 +191,7 @@ export function ModulesPage() {
         method: 'POST',
       });
       setSubscription(updated);
-      notify('Subscription canceled');
+      notify('Subscription cancelled');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not cancel subscription');
     } finally {
@@ -182,12 +199,48 @@ export function ModulesPage() {
     }
   };
 
-  const STATUS_STYLE: Record<SubscriptionDetails['status'], string> = {
-    TRIALING: 'bg-[#ECEEF8] text-[#2F3E7A]',
-    ACTIVE: 'bg-[#ECF3F0] text-[#0F4C3A]',
-    PAST_DUE: 'bg-[#FEF3E6] text-[#9A4A06]',
-    CANCELED: 'bg-[#FCECEB] text-[#9F2B23]',
-  };
+  // Derive a single authoritative status badge and plain-language summary (no contradictions)
+  const pendingBill = subscription?.pendingBill ?? null;
+  const displayStatus = (() => {
+    if (!subscription) return null;
+    if (pendingBill) return { label: 'PAYMENT DUE', style: 'bg-[#FEF3E6] text-[#9A4A06]' };
+    switch (subscription.status) {
+      case 'ACTIVE':
+        return { label: 'ACTIVE', style: 'bg-[#ECF3F0] text-[#0F4C3A]' };
+      case 'TRIALING':
+        return { label: 'TRIALING', style: 'bg-[#ECEEF8] text-[#2F3E7A]' };
+      case 'PAST_DUE':
+        return { label: 'PAST DUE', style: 'bg-[#FEF3E6] text-[#9A4A06]' };
+      case 'CANCELED':
+        return { label: 'CANCELLED', style: 'bg-[#FCECEB] text-[#9F2B23]' };
+    }
+  })();
+
+  const statusSentence = (() => {
+    if (!subscription) return '';
+    if (pendingBill) {
+      const duePart = pendingBill.dueDate ? ` · Due ${formatDate(pendingBill.dueDate)}` : '';
+      return `Invoice ${pendingBill.invoiceNumber} · ${pendingBill.description}${duePart}`;
+    }
+    if (subscription.status === 'CANCELED') {
+      return subscription.currentPeriodEnd
+        ? `Plan cancelled · Access ends ${formatDate(subscription.currentPeriodEnd)}.`
+        : 'Plan cancelled. Reactivate anytime to continue using paid modules.';
+    }
+    if (subscription.status === 'TRIALING' && subscription.trialEndsAt) {
+      return `Free trial ends ${formatDate(subscription.trialEndsAt)}.`;
+    }
+    if (subscription.currentPeriodEnd) {
+      return `Active through ${formatDate(subscription.currentPeriodEnd)}.`;
+    }
+    return 'Activate billing to lock in your modular plan.';
+  })();
+
+  const payableUsd = subscription
+    ? cycle === 'ANNUAL'
+      ? subscription.effectiveAnnualTotal
+      : subscription.monthlyTotal
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -205,164 +258,119 @@ export function ModulesPage() {
         </div>
 
         {summary && (
-          <div className="rounded-xl border border-[#D4D0C7] bg-white px-5 py-3 text-right">
-            <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
-              Estimated Monthly ({summary.activeCount} active)
-            </div>
-            <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-[#0F4C3A]">
-              {formatUsdInCurrency(summary.estimatedMonthlyTotal, summary.currency)}
-              <span className="text-xs font-normal text-[#6B7076]">/mo</span>
-            </div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B7076]">
+            {summary.activeCount} active {summary.activeCount === 1 ? 'module' : 'modules'}
+            {!subscription && ` · ${formatUsdInCurrency(summary.estimatedMonthlyTotal, summary.currency)}/mo`}
           </div>
         )}
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-[#E6C5C5] bg-[#FCECEB] px-4 py-3 text-sm text-[#9F2B23]">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            aria-label="Dismiss error"
+            className="shrink-0 rounded p-0.5 text-[#9F2B23]/70 transition hover:bg-[#9F2B23]/10 hover:text-[#9F2B23]"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
-      {/* SaaS Subscription & Checkout Card */}
-      {subscription && (
-        <div className="rounded-xl border border-[#D4D0C7] bg-white p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2.5">
+      {/* Unified Subscription & Pending Bill Card */}
+      {subscription && displayStatus && (
+        <div
+          className={`rounded-xl border border-[#D4D0C7] bg-white p-5 ${
+            pendingBill ? 'border-l-[3px] border-l-[#9A4A06]' : ''
+          }`}
+        >
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <CreditCard className="h-4 w-4 text-[#0F4C3A]" />
                 <h2 className="font-display text-base font-semibold text-[#111315]">Subscription Plan</h2>
-                <span className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-medium ${STATUS_STYLE[subscription.status]}`}>
-                  {subscription.status}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${capabilities.razorpayLive
-                      ? 'bg-[#E3F5EB] text-[#11643A]'
-                      : 'bg-[#F3F1EC] text-[#6B7076]'
-                    }`}
-                >
-                  {capabilities.razorpayLive ? 'RAZORPAY SECURED' : 'PAYMENTS UNAVAILABLE'}
+                <span className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-medium ${displayStatus.style}`}>
+                  {displayStatus.label}
                 </span>
               </div>
-              <p className="text-xs text-[#6B7076]">
-                {subscription.status === 'TRIALING' && subscription.trialEndsAt
-                  ? `Free trial ends ${new Date(subscription.trialEndsAt).toLocaleDateString()}.`
-                  : subscription.currentPeriodEnd
-                    ? `Current period through ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}.`
-                    : 'Activate billing to lock in your modular plan.'}
-                {subscription.externalSubscriptionId && (
-                  <span className="ml-2 font-mono text-[11px] text-[#8E9399]">
-                    Ref: {subscription.externalSubscriptionId}
-                  </span>
-                )}
-              </p>
+              <p className="text-[13px] text-[#4B5056]">{statusSentence}</p>
             </div>
 
             {canManage && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center lg:gap-5">
                 {isPaidThroughCurrentPeriod ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C3A]/25 bg-[#ECF3F0] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#0F4C3A]">
-                    <Check className="h-3.5 w-3.5" /> PAID · Next bill {new Date(subscription.currentPeriodEnd!).toLocaleDateString()}
-                  </span>
-                ) : (
-                  <>
-                    <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setCycle('MONTHLY')}
-                        className={`rounded-md px-3 py-1.5 font-medium transition ${cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
-                          }`}
-                      >
-                        Monthly
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCycle('ANNUAL')}
-                        className={`rounded-md px-3 py-1.5 font-medium transition ${cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
-                          }`}
-                      >
-                        Annual (-20%)
-                      </button>
-                    </div>
-
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C3A]/25 bg-[#ECF3F0] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#0F4C3A]">
+                      <Check className="h-3.5 w-3.5" /> PAID · Next bill {formatDate(subscription.currentPeriodEnd!)}
+                    </span>
                     <button
                       type="button"
-                      disabled={billingBusy || !capabilities.razorpayLive}
-                      onClick={handleCheckout}
-                      className="rounded-lg bg-[#0F4C3A] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                      disabled={billingBusy}
+                      onClick={handleCancel}
+                      className="text-xs font-medium text-[#9F2B23] underline-offset-4 hover:underline disabled:opacity-50"
                     >
-                      {billingBusy
-                        ? 'Processing...'
-                        : `Pay Now ${formatUsdInCurrency(
-                          cycle === 'ANNUAL' ? subscription.effectiveAnnualTotal : subscription.monthlyTotal,
-                          subscription.currency
-                        )}`}
+                      Cancel plan
                     </button>
-                  </>
-                )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-4">
+                      <div className="text-left sm:text-right">
+                        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
+                          {pendingBill ? 'Amount due' : 'Est. total'}
+                        </div>
+                        <div className="font-mono text-xl font-semibold tabular-nums text-[#111315]">
+                          {formatUsdInCurrency(payableUsd, subscription.currency)}
+                        </div>
+                      </div>
 
-                {subscription.status === 'ACTIVE' && (
-                  <button
-                    type="button"
-                    disabled={billingBusy}
-                    onClick={handleCancel}
-                    className="rounded-lg border border-[#D4D0C7] bg-white px-3 py-1.5 text-xs font-medium text-[#9F2B23] hover:bg-[#FCECEB] disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
+                      <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setCycle('MONTHLY')}
+                          className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                            cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
+                          }`}
+                        >
+                          Monthly
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCycle('ANNUAL')}
+                          className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                            cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
+                          }`}
+                        >
+                          Annual (−20%)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-start sm:items-end">
+                      <button
+                        type="button"
+                        disabled={billingBusy || !capabilities.razorpayLive}
+                        onClick={handleCheckout}
+                        className="rounded-lg bg-[#0F4C3A] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                      >
+                        {billingBusy
+                          ? 'Processing...'
+                          : subscription.status === 'CANCELED'
+                            ? `Resume & Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`
+                            : `Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`}
+                      </button>
+                      <span className="mt-1.5 font-mono text-[10px] text-[#6B7076]">
+                        {capabilities.razorpayLive
+                          ? 'Secured by Razorpay · UPI, Card, NetBanking'
+                          : 'Payments temporarily unavailable'}
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Pending Monthly Bill — automatically cleared once payment is received & server-verified */}
-      {subscription && subscription.pendingBill && (
-        <div className="rounded-xl border border-[#E6C59C] bg-[#FFFBF5] p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Receipt className="h-4 w-4 text-[#9A4A06]" />
-                <h2 className="font-display text-base font-semibold text-[#111315]">
-                  Pending Monthly Bill
-                </h2>
-                <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-[#9A4A06]">
-                  PAYMENT DUE
-                </span>
-                <span className="font-mono text-[11px] text-[#6B7076]">
-                  {subscription.pendingBill.invoiceNumber}
-                </span>
-              </div>
-              <p className="text-xs text-[#4B5056]">
-                {subscription.pendingBill.description}
-                {subscription.pendingBill.dueDate && (
-                  <span className="ml-2 text-[#9A4A06]">
-                    · Due {new Date(subscription.pendingBill.dueDate).toLocaleDateString()}
-                  </span>
-                )}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
-                  Amount Due
-                </div>
-                <div className="font-mono text-xl font-semibold tabular-nums text-[#111315]">
-                  {formatUsdInCurrency(subscription.pendingBill.amount, subscription.pendingBill.currency)}
-                </div>
-              </div>
-              {canManage && (
-                <button
-                  type="button"
-                  disabled={billingBusy || !capabilities.razorpayLive}
-                  onClick={handleCheckout}
-                  className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
-                >
-                  {billingBusy ? 'Processing...' : 'Pay bill now'}
-                </button>
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -375,8 +383,9 @@ export function ModulesPage() {
           {summary.modules.map((mod) => (
             <div
               key={mod.code}
-              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
-                }`}
+              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${
+                mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
+              }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -407,10 +416,11 @@ export function ModulesPage() {
 
               <div className="mt-5 flex items-center justify-between border-t border-[#E5E2DC] pt-4">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${mod.enabled
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                    mod.enabled
                       ? 'bg-[#ECF3F0] text-[#0F4C3A]'
                       : 'bg-[#F3F1EC] text-[#6B7076]'
-                    }`}
+                  }`}
                 >
                   {mod.core ? (
                     <>
@@ -429,10 +439,11 @@ export function ModulesPage() {
                   <button
                     disabled={busyCode === mod.code}
                     onClick={() => toggle(mod.code, !mod.enabled)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${mod.enabled
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
+                      mod.enabled
                         ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
                         : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
-                      }`}
+                    }`}
                   >
                     {busyCode === mod.code
                       ? 'Saving...'
@@ -454,34 +465,42 @@ export function ModulesPage() {
             <Receipt className="h-4 w-4 text-[#0F4C3A]" />
             <h3 className="text-sm font-semibold text-[#111315]">Billing History</h3>
           </div>
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#EFECE6] font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#6B7076]">
-              <tr>
-                <th className="px-5 py-2.5">Invoice</th>
-                <th className="px-5 py-2.5">Description</th>
-                <th className="px-5 py-2.5">Provider</th>
-                <th className="px-5 py-2.5 text-right">Amount</th>
-                <th className="px-5 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F4F2EE]">
-              {subscription.invoices.map((inv) => (
-                <tr key={inv.id}>
-                  <td className="px-5 py-2.5 font-mono font-medium text-[#111315]">{inv.invoiceNumber}</td>
-                  <td className="px-5 py-2.5 text-[#4B5056]">{inv.description}</td>
-                  <td className="px-5 py-2.5 font-mono text-[#6B7076]">{inv.provider}</td>
-                  <td className="px-5 py-2.5 text-right font-mono font-medium text-[#111315]">
-                    {formatUsdInCurrency(inv.amount, inv.currency)}
-                  </td>
-                  <td className="px-5 py-2.5">
-                    <span className="rounded bg-[#ECF3F0] px-2 py-0.5 font-mono text-[10px] text-[#0F4C3A]">
-                      {inv.status}
-                    </span>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#EFECE6] font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#6B7076]">
+                <tr>
+                  <th className="px-5 py-2.5">Invoice</th>
+                  <th className="px-5 py-2.5">Date</th>
+                  <th className="px-5 py-2.5">Description</th>
+                  <th className="px-5 py-2.5">Method</th>
+                  <th className="px-5 py-2.5 text-right">Amount</th>
+                  <th className="px-5 py-2.5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#F4F2EE]">
+                {subscription.invoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td className="px-5 py-2.5 font-mono font-medium text-[#111315]">{inv.invoiceNumber}</td>
+                    <td className="px-5 py-2.5 font-mono text-[#6B7076]">{formatDate(inv.paidAt ?? inv.issuedAt)}</td>
+                    <td className="px-5 py-2.5 text-[#4B5056]">{inv.description}</td>
+                    <td className="px-5 py-2.5 font-mono text-[#6B7076]">{inv.provider}</td>
+                    <td className="px-5 py-2.5 text-right font-mono font-medium text-[#111315]">
+                      {formatUsdInCurrency(inv.amount, inv.currency)}
+                    </td>
+                    <td className="px-5 py-2.5">
+                      <span
+                        className={`rounded px-2 py-0.5 font-mono text-[10px] font-medium ${
+                          INVOICE_STATUS_STYLE[inv.status] ?? 'bg-[#F3F1EC] text-[#6B7076]'
+                        }`}
+                      >
+                        {inv.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

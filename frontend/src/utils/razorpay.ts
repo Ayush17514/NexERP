@@ -4,6 +4,13 @@ export interface RazorpaySuccessResponse {
   razorpay_signature: string;
 }
 
+export class PaymentCancelledError extends Error {
+  constructor() {
+    super('Checkout closed — no charge was made.');
+    this.name = 'PaymentCancelledError';
+  }
+}
+
 interface RazorpayFailureResponse {
   error?: {
     code?: string;
@@ -98,7 +105,7 @@ export async function openRazorpayCheckout(
         ondismiss: () => {
           if (!settled) {
             settled = true;
-            reject(new Error('Payment cancelled.'));
+            reject(new PaymentCancelledError());
           }
         },
       },
