@@ -7,7 +7,7 @@ import { formatMoney } from '../utils/currency';
 import type { Invoice, LowStockAlert, Product, SalesOrder, UserRecord } from '../types';
 
 export function DashboardPage() {
-  const { hasPermission, tenantName } = useAuth();
+  const { hasPermission, hasModule, tenantName } = useAuth();
   const [productsCount, setProductsCount] = useState(0);
   const [usersCount, setUsersCount] = useState(0);
   const [ordersCount, setOrdersCount] = useState(0);
@@ -15,17 +15,17 @@ export function DashboardPage() {
   const [alerts, setAlerts] = useState<LowStockAlert[]>([]);
 
   useEffect(() => {
-    if (hasPermission('inventory.view')) {
+    if (hasModule('INVENTORY') && hasPermission('inventory.view')) {
       apiRequest<Product[]>('/api/v1/inventory/products').then((d) => setProductsCount(d.length)).catch(() => {});
       apiRequest<LowStockAlert[]>('/api/v1/inventory/stock/alerts/low-stock').then(setAlerts).catch(() => {});
     }
     if (hasPermission('users.view')) {
       apiRequest<UserRecord[]>('/api/v1/users').then((d) => setUsersCount(d.length)).catch(() => {});
     }
-    if (hasPermission('sales.view')) {
+    if (hasModule('SALES') && hasPermission('sales.view')) {
       apiRequest<SalesOrder[]>('/api/v1/sales/orders').then((d) => setOrdersCount(d.length)).catch(() => {});
     }
-    if (hasPermission('invoices.view')) {
+    if (hasModule('INVOICING') && hasPermission('invoices.view')) {
       apiRequest<Invoice[]>('/api/v1/invoices')
         .then((list) => {
           const openTotal = list
@@ -35,7 +35,7 @@ export function DashboardPage() {
         })
         .catch(() => {});
     }
-  }, [hasPermission]);
+  }, [hasPermission, hasModule]);
 
   const cards = [
     { label: 'Active Products', value: String(productsCount), note: 'Catalog SKUs', icon: Boxes },
