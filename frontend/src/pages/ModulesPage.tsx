@@ -78,14 +78,14 @@ export function ModulesPage() {
   const canManage = user?.roles.some((r) => r === 'OWNER' || r === 'ADMIN') ?? false;
   const isPaidThroughCurrentPeriod = Boolean(
     subscription &&
-      subscription.status === 'ACTIVE' &&
-      subscription.currentPeriodEnd &&
-      new Date(subscription.currentPeriodEnd).getTime() > Date.now()
+    subscription.status === 'ACTIVE' &&
+    subscription.currentPeriodEnd &&
+    new Date(subscription.currentPeriodEnd).getTime() > Date.now()
   );
   const requiresPaidCheckout = Boolean(
     isPaidThroughCurrentPeriod ||
-      subscription?.status === 'CANCELED' ||
-      subscription?.status === 'PAST_DUE'
+    subscription?.status === 'CANCELED' ||
+    subscription?.status === 'PAST_DUE'
   );
 
   const load = async () => {
@@ -158,8 +158,8 @@ export function ModulesPage() {
 
   const selectedUpgradeUsd = summary
     ? summary.modules
-        .filter((m) => upgradeCart.includes(m.code) && !m.enabled)
-        .reduce((sum, m) => sum + Number(m.monthlyPrice), 0)
+      .filter((m) => upgradeCart.includes(m.code) && !m.enabled)
+      .reduce((sum, m) => sum + Number(m.monthlyPrice), 0)
     : 0;
 
   const handleUpgradeCheckout = async () => {
@@ -436,7 +436,7 @@ export function ModulesPage() {
                         onClick={scrollToCatalog}
                         className="rounded-lg bg-[#9A4A06] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#7F3D05] disabled:opacity-50"
                       >
-                        Finish Upgrade ({formatMoney(pendingBill.amount, pendingBill.currency)})
+                        Upgrade now
                       </button>
                     ) : (
                       <button
@@ -471,18 +471,16 @@ export function ModulesPage() {
                       <button
                         type="button"
                         onClick={() => setCycle('MONTHLY')}
-                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                          cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
-                        }`}
+                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
+                          }`}
                       >
                         Monthly
                       </button>
                       <button
                         type="button"
                         onClick={() => setCycle('ANNUAL')}
-                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                          cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
-                        }`}
+                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
+                          }`}
                       >
                         Annual (−20%)
                       </button>
@@ -520,9 +518,8 @@ export function ModulesPage() {
           {summary.modules.map((mod) => (
             <div
               key={mod.code}
-              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${
-                mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
-              }`}
+              className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition ${mod.enabled ? 'border-[#0F4C3A]/40 shadow-sm' : 'border-[#E5E2DC]'
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -553,11 +550,10 @@ export function ModulesPage() {
 
               <div className="mt-5 flex items-center justify-between border-t border-[#E5E2DC] pt-4">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                    mod.enabled
-                      ? 'bg-[#ECF3F0] text-[#0F4C3A]'
-                      : 'bg-[#F3F1EC] text-[#6B7076]'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${mod.enabled
+                    ? 'bg-[#ECF3F0] text-[#0F4C3A]'
+                    : 'bg-[#F3F1EC] text-[#6B7076]'
+                    }`}
                 >
                   {mod.core ? (
                     <>
@@ -582,13 +578,12 @@ export function ModulesPage() {
                         toggle(mod.code, !mod.enabled);
                       }
                     }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
-                      mod.enabled
-                        ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
-                        : upgradeCart.includes(mod.code)
-                          ? 'border border-[#0F4C3A] bg-[#ECF3F0] text-[#0F4C3A] hover:bg-[#DFECE6]'
-                          : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
-                    }`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${mod.enabled
+                      ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
+                      : upgradeCart.includes(mod.code)
+                        ? 'border border-[#0F4C3A] bg-[#ECF3F0] text-[#0F4C3A] hover:bg-[#DFECE6]'
+                        : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                      }`}
                   >
                     {busyCode === mod.code
                       ? 'Saving...'
@@ -638,9 +633,8 @@ export function ModulesPage() {
                     </td>
                     <td className="px-5 py-2.5">
                       <span
-                        className={`rounded px-2 py-0.5 font-mono text-[10px] font-medium ${
-                          INVOICE_STATUS_STYLE[inv.status] ?? 'bg-[#F3F1EC] text-[#6B7076]'
-                        }`}
+                        className={`rounded px-2 py-0.5 font-mono text-[10px] font-medium ${INVOICE_STATUS_STYLE[inv.status] ?? 'bg-[#F3F1EC] text-[#6B7076]'
+                          }`}
                       >
                         {inv.status}
                       </span>
