@@ -168,6 +168,7 @@ public class BillingService {
         BillingInvoice open = invoiceRepository.findOpenByTenantIdForUpdate(tenantId).orElse(null);
         if (open != null) {
             open.updateOpenBill(cycle, displayAmount, desc);
+            open.setUpgradeModules(null);
             open = invoiceRepository.save(open);
         } else {
             String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
@@ -242,24 +243,30 @@ public class BillingService {
             .map(com.nexerp.platform.module.entity.ErpModule::getName)
             .collect(java.util.stream.Collectors.joining(", "));
         String desc = "NexERP module upgrade: " + names;
-        String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
-
-        BillingInvoice upgradeBill = new BillingInvoice(
-            tenant,
-            invoiceNumber,
-            desc,
-            BillingCycle.MONTHLY,
-            Provider.RAZORPAY,
-            currency,
-            displayAmount,
-            BillingInvoice.Status.OPEN,
-            null,
-            null
-        );
-        upgradeBill.setUpgradeModules(codes);
         OffsetDateTime periodEnd = activePaid && sub.getCurrentPeriodEnd() != null
             ? sub.getCurrentPeriodEnd()
             : now.plusMonths(1);
+
+        // Reuse any existing OPEN invoice to respect uq_billing_invoices_one_open_per_tenant (V12)
+        BillingInvoice upgradeBill = invoiceRepository.findOpenByTenantIdForUpdate(tenantId).orElse(null);
+        if (upgradeBill != null) {
+            upgradeBill.updateOpenBill(BillingCycle.MONTHLY, displayAmount, desc);
+        } else {
+            String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
+            upgradeBill = new BillingInvoice(
+                tenant,
+                invoiceNumber,
+                desc,
+                BillingCycle.MONTHLY,
+                Provider.RAZORPAY,
+                currency,
+                displayAmount,
+                BillingInvoice.Status.OPEN,
+                null,
+                null
+            );
+        }
+        upgradeBill.setUpgradeModules(codes);
         upgradeBill.setPeriod(now, periodEnd, now);
         upgradeBill = invoiceRepository.save(upgradeBill);
 
