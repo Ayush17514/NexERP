@@ -195,8 +195,9 @@ public class BillingService {
     }
 
     /**
-     * Prepares a dedicated Razorpay order for adding one or more paid modules mid-cycle
-     * to an already-ACTIVE paid subscription (never overwrites the renewal bill).
+     * Prepares a dedicated Razorpay order for adding one or more paid modules.
+     * Works both mid-cycle on an ACTIVE plan AND on CANCELED / PAST_DUE / expired plans
+     * (eliminating the catch-22 where users couldn't enable a module before paying).
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PreparedOrder prepareModuleUpgradeOrder(UUID tenantId, String moduleCode) {
@@ -204,9 +205,7 @@ public class BillingService {
         TenantSubscription sub = subscriptionRepository.findByTenantIdForUpdate(tenantId)
             .orElseThrow(() -> new ResourceNotFoundException("Subscription not found"));
         OffsetDateTime now = OffsetDateTime.now();
-        if (!isPaidThroughCurrentPeriod(sub, now)) {
-            throw new BadRequestException("Your plan is not on an active paid cycle. Enable the module directly instead.");
-        }
+        boolean activePaid = isPaidThroughCurrentPeriod(sub, now);
 
         List<com.nexerp.platform.module.entity.ErpModule> toEnable =
             moduleSubscriptionService.resolveInactiveUpgradeModules(tenantId, moduleCode);
@@ -258,7 +257,10 @@ public class BillingService {
             null
         );
         upgradeBill.setUpgradeModules(codes);
-        upgradeBill.setPeriod(now, sub.getCurrentPeriodEnd(), now);
+        OffsetDateTime periodEnd = activePaid && sub.getCurrentPeriodEnd() != null
+            ? sub.getCurrentPeriodEnd()
+            : now.plusMonths(1);
+        upgradeBill.setPeriod(now, periodEnd, now);
         upgradeBill = invoiceRepository.save(upgradeBill);
 
         return new PreparedOrder(upgradeBill, BillingCycle.MONTHLY, displayAmount, amountPaise, currency);
@@ -363,8 +365,8 @@ public class BillingService {
         BigDecimal authoritativeAmount = tx.getAmount();
         OffsetDateTime now = OffsetDateTime.now();
 
-        // Mid-cycle module upgrade invoice: activate ONLY the exact paid module codes
-        // and preserve the existing paid subscription period end.
+        // Module purchase / upgrade invoice: activate ONLY the exact paid module codes.
+        // Preserves existing period end if already ACTIVE; otherwise activates for 1 month.
         if (bill.getUpgradeModules() != null && !bill.getUpgradeModules().isBlank()) {
             List<String> upgradeCodes = java.util.Arrays.stream(bill.getUpgradeModules().split(","))
                 .map(String::trim)
@@ -373,7 +375,17 @@ public class BillingService {
             moduleSubscriptionService.enableModulesAfterUpgradePayment(tenantId, upgradeCodes);
 
             TenantSubscriptionSummary updatedSummary = moduleSubscriptionService.getSubscriptionSummary(tenantId);
+            boolean wasActivePaid = isPaidThroughCurrentPeriod(sub, now);
             sub.setMonthlyTotal(updatedSummary.estimatedMonthlyTotal());
+            if (!wasActivePaid) {
+                sub.setStatus(Status.ACTIVE);
+                sub.setProvider(Provider.RAZORPAY);
+                sub.setBillingCycle(BillingCycle.MONTHLY);
+                sub.setCurrency(tx.getCurrency());
+                sub.setCurrentPeriodEnd(now.plusMonths(1));
+                sub.setCanceledAt(null);
+                sub.setExternalSubscriptionId(orderId);
+            }
             subscriptionRepository.save(sub);
 
             bill.markPaid(Provider.RAZORPAY, authoritativeCycle, authoritativeAmount, bill.getDescription(), paymentId, now);

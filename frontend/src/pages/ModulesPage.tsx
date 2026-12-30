@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Blocks, Check, CreditCard, Lock, Receipt, X } from 'lucide-react';
+import { Blocks, Check, Lock, Receipt, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -80,6 +80,11 @@ export function ModulesPage() {
       subscription.status === 'ACTIVE' &&
       subscription.currentPeriodEnd &&
       new Date(subscription.currentPeriodEnd).getTime() > Date.now()
+  );
+  const requiresPaidCheckout = Boolean(
+    isPaidThroughCurrentPeriod ||
+      subscription?.status === 'CANCELED' ||
+      subscription?.status === 'PAST_DUE'
   );
 
   const load = async () => {
@@ -249,39 +254,46 @@ export function ModulesPage() {
     }
   };
 
-  // Derive a single authoritative status badge and plain-language summary (no contradictions)
+  // Separate base plan status from an optional unpaid mid-cycle module upgrade
   const pendingBill = subscription?.pendingBill ?? null;
+  const isUpgradePending = Boolean(
+    isPaidThroughCurrentPeriod && pendingBill?.description?.toLowerCase().includes('module upgrade')
+  );
   const displayStatus = (() => {
     if (!subscription) return null;
-    if (pendingBill) return { label: 'PAYMENT DUE', style: 'bg-[#FEF3E6] text-[#9A4A06]' };
+    if (isPaidThroughCurrentPeriod) return { label: 'PAID', style: 'border border-[#0F4C3A]/20 bg-[#ECF3F0] text-[#0F4C3A]' };
+    if (pendingBill) return { label: 'DUE', style: 'border border-[#EDD0AF] bg-[#FDF2E6] text-[#9A4A06]' };
     switch (subscription.status) {
       case 'ACTIVE':
-        return { label: 'ACTIVE', style: 'bg-[#ECF3F0] text-[#0F4C3A]' };
+        return { label: 'PAID', style: 'border border-[#0F4C3A]/20 bg-[#ECF3F0] text-[#0F4C3A]' };
       case 'TRIALING':
-        return { label: 'TRIALING', style: 'bg-[#ECEEF8] text-[#2F3E7A]' };
+        return { label: 'TRIAL', style: 'border border-[#D4D8EE] bg-[#ECEEF8] text-[#2F3E7A]' };
       case 'PAST_DUE':
-        return { label: 'PAST DUE', style: 'bg-[#FEF3E6] text-[#9A4A06]' };
+        return { label: 'DUE', style: 'border border-[#EDD0AF] bg-[#FDF2E6] text-[#9A4A06]' };
       case 'CANCELED':
-        return { label: 'CANCELLED', style: 'bg-[#FCECEB] text-[#9F2B23]' };
+        return { label: 'CANCELLED', style: 'border border-[#E6C5C5] bg-[#FCECEB] text-[#9F2B23]' };
     }
   })();
 
   const statusSentence = (() => {
     if (!subscription) return '';
+    if (isPaidThroughCurrentPeriod && subscription.currentPeriodEnd) {
+      return `Renews ${formatDate(subscription.currentPeriodEnd)}`;
+    }
     if (pendingBill) {
       const duePart = pendingBill.dueDate ? ` · Due ${formatDate(pendingBill.dueDate)}` : '';
-      return `Invoice ${pendingBill.invoiceNumber} · ${pendingBill.description}${duePart}`;
+      return `Invoice ${pendingBill.invoiceNumber}${duePart}`;
     }
     if (subscription.status === 'CANCELED') {
       return subscription.currentPeriodEnd
-        ? `Plan cancelled · Access ends ${formatDate(subscription.currentPeriodEnd)}.`
-        : 'Plan cancelled. Reactivate anytime to continue using paid modules.';
+        ? `Access ends ${formatDate(subscription.currentPeriodEnd)}`
+        : 'Reactivate anytime to continue using paid modules.';
     }
     if (subscription.status === 'TRIALING' && subscription.trialEndsAt) {
-      return `Free trial ends ${formatDate(subscription.trialEndsAt)}.`;
+      return `Free trial ends ${formatDate(subscription.trialEndsAt)}`;
     }
     if (subscription.currentPeriodEnd) {
-      return `Active through ${formatDate(subscription.currentPeriodEnd)}.`;
+      return `Renews ${formatDate(subscription.currentPeriodEnd)}`;
     }
     return 'Activate billing to lock in your modular plan.';
   })();
@@ -291,6 +303,10 @@ export function ModulesPage() {
       ? subscription.effectiveAnnualTotal
       : subscription.monthlyTotal
     : 0;
+
+  const scrollToCatalog = () => {
+    document.getElementById('module-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="space-y-6">
@@ -329,99 +345,110 @@ export function ModulesPage() {
         </div>
       )}
 
-      {/* Unified Subscription & Pending Bill Card */}
+      {/* Option 05 — Stripe Big Metric Subscription Card */}
       {subscription && displayStatus && (
-        <div
-          className={`rounded-xl border border-[#D4D0C7] bg-white p-5 ${
-            pendingBill ? 'border-l-[3px] border-l-[#9A4A06]' : ''
-          }`}
-        >
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <CreditCard className="h-4 w-4 text-[#0F4C3A]" />
-                <h2 className="font-display text-base font-semibold text-[#111315]">Subscription Plan</h2>
-                <span className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-medium ${displayStatus.style}`}>
+        <div className="rounded-[14px] border border-[#E5E2DC] bg-white px-6 py-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
+                Current {subscription.billingCycle === 'ANNUAL' ? 'Annual' : 'Monthly'} Plan
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
+                <span className="font-display text-[2rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#111315]">
+                  {formatUsdInCurrency(
+                    isPaidThroughCurrentPeriod ? subscription.monthlyTotal : payableUsd,
+                    subscription.currency
+                  )}
+                </span>
+                <span className="text-[13px] text-[#6B7076]">
+                  / {isPaidThroughCurrentPeriod || cycle === 'MONTHLY' ? 'month' : 'year'}
+                </span>
+                <span className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] ${displayStatus.style}`}>
                   {displayStatus.label}
                 </span>
               </div>
-              <p className="text-[13px] text-[#4B5056]">{statusSentence}</p>
+              <p className="mt-1.5 text-[12.5px] text-[#4B5056]">{statusSentence}</p>
             </div>
 
             {canManage && (
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center lg:gap-5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {isPaidThroughCurrentPeriod ? (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C3A]/25 bg-[#ECF3F0] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#0F4C3A]">
-                      <Check className="h-3.5 w-3.5" /> PAID · Next bill {formatDate(subscription.currentPeriodEnd!)}
-                    </span>
+                  <>
+                    {isUpgradePending && pendingBill ? (
+                      <button
+                        type="button"
+                        disabled={billingBusy}
+                        onClick={scrollToCatalog}
+                        className="rounded-lg bg-[#9A4A06] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#7F3D05] disabled:opacity-50"
+                      >
+                        Finish Upgrade ({formatMoney(pendingBill.amount, pendingBill.currency)})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={billingBusy}
+                        onClick={scrollToCatalog}
+                        className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                      >
+                        Upgrade now
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={billingBusy}
                       onClick={handleCancel}
-                      className="text-xs font-medium text-[#9F2B23] underline-offset-4 hover:underline disabled:opacity-50"
+                      className="rounded-lg border border-[#D4D0C7] bg-white px-4 py-2 text-xs font-semibold text-[#9F2B23] transition hover:bg-[#FCECEB] disabled:opacity-50"
                     >
                       Cancel plan
                     </button>
-                  </div>
+                  </>
+                ) : payableUsd <= 0 ? (
+                  <button
+                    type="button"
+                    onClick={scrollToCatalog}
+                    className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C]"
+                  >
+                    Choose a module
+                  </button>
                 ) : (
                   <>
-                    <div className="flex items-center gap-4">
-                      <div className="text-left sm:text-right">
-                        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B7076]">
-                          {pendingBill ? 'Amount due' : 'Est. total'}
-                        </div>
-                        <div className="font-mono text-xl font-semibold tabular-nums text-[#111315]">
-                          {formatUsdInCurrency(payableUsd, subscription.currency)}
-                        </div>
-                      </div>
-
-                      <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setCycle('MONTHLY')}
-                          className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                            cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
-                          }`}
-                        >
-                          Monthly
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCycle('ANNUAL')}
-                          className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                            cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
-                          }`}
-                        >
-                          Annual (−20%)
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-start sm:items-end">
+                    <div className="inline-flex rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-0.5 text-xs">
                       <button
                         type="button"
-                        disabled={billingBusy || !capabilities.razorpayLive}
-                        onClick={handleCheckout}
-                        className="rounded-lg bg-[#0F4C3A] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                        onClick={() => setCycle('MONTHLY')}
+                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                          cycle === 'MONTHLY' ? 'bg-white text-[#111315] shadow-sm' : 'text-[#6B7076]'
+                        }`}
                       >
-                        {billingBusy
-                          ? 'Processing...'
-                          : subscription.status === 'CANCELED'
-                            ? `Resume & Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`
-                            : `Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`}
+                        Monthly
                       </button>
-                      <span className="mt-1.5 font-mono text-[10px] text-[#6B7076]">
-                        {capabilities.razorpayLive
-                          ? 'Secured by Razorpay · UPI, Card, NetBanking'
-                          : 'Payments temporarily unavailable'}
-                      </span>
-                      {fxMetaTick >= 0 && formatFxDisclosure(subscription.currency) && (
-                        <span className="mt-0.5 font-mono text-[10px] text-[#8E9399]">
-                          {formatFxDisclosure(subscription.currency)}
-                        </span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCycle('ANNUAL')}
+                        className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                          cycle === 'ANNUAL' ? 'bg-[#0F4C3A] text-white shadow-sm' : 'text-[#6B7076]'
+                        }`}
+                      >
+                        Annual (−20%)
+                      </button>
                     </div>
+                    <button
+                      type="button"
+                      disabled={billingBusy || !capabilities.razorpayLive}
+                      onClick={handleCheckout}
+                      className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                    >
+                      {billingBusy
+                        ? 'Processing...'
+                        : subscription.status === 'CANCELED'
+                          ? `Resume & Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`
+                          : `Pay ${formatUsdInCurrency(payableUsd, subscription.currency)}`}
+                    </button>
+                    {fxMetaTick >= 0 && formatFxDisclosure(subscription.currency) && (
+                      <span className="w-full text-left font-mono text-[10px] text-[#8E9399] sm:text-right">
+                        {formatFxDisclosure(subscription.currency)}
+                      </span>
+                    )}
                   </>
                 )}
               </div>
@@ -434,7 +461,7 @@ export function ModulesPage() {
       {!summary ? (
         <div className="py-12 text-center text-sm text-[#6B7076]">Loading module catalog...</div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div id="module-catalog" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {summary.modules.map((mod) => (
             <div
               key={mod.code}
@@ -494,7 +521,7 @@ export function ModulesPage() {
                   <button
                     disabled={busyCode === mod.code}
                     onClick={() => {
-                      if (!mod.enabled && isPaidThroughCurrentPeriod && Number(mod.monthlyPrice) > 0) {
+                      if (!mod.enabled && requiresPaidCheckout && Number(mod.monthlyPrice) > 0) {
                         handleUpgradeModule(mod.code, mod.name);
                       } else {
                         toggle(mod.code, !mod.enabled);
@@ -510,7 +537,7 @@ export function ModulesPage() {
                       ? 'Processing...'
                       : mod.enabled
                         ? 'Disable'
-                        : isPaidThroughCurrentPeriod && Number(mod.monthlyPrice) > 0
+                        : requiresPaidCheckout && Number(mod.monthlyPrice) > 0
                           ? `Add & Pay ${formatUsdInCurrency(mod.monthlyPrice, summary.currency)}`
                           : 'Enable module'}
                   </button>
