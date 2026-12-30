@@ -27,7 +27,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         FilterChain filterChain
     ) throws ServletException, IOException {
         String correlationId = request.getHeader(HEADER_NAME);
-        if (correlationId == null || correlationId.isBlank() || correlationId.length() > 64) {
+        if (correlationId == null || !correlationId.matches("^[A-Za-z0-9._-]{1,64}$")) {
             correlationId = UUID.randomUUID().toString();
         }
         MDC.put(MDC_KEY, correlationId);

@@ -160,7 +160,7 @@ class AccountingServiceTest {
         Invoice invoice = new Invoice(tenant, "INV-2026-0001", null, customer, new BigDecimal("1000.00"), LocalDate.now().plusDays(30), userId);
         setId(invoice, UUID.randomUUID());
 
-        when(invoiceRepository.findByTenant_IdAndId(tenantId, invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoice.getId())).thenReturn(Optional.of(invoice));
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(accountRepository.findByTenant_IdAndCodeIgnoreCase(tenantId, "4100")).thenReturn(Optional.of(returnsAccount));
         when(accountRepository.findByTenant_IdAndCodeIgnoreCase(tenantId, "1200")).thenReturn(Optional.of(arAccount));
@@ -203,7 +203,7 @@ class AccountingServiceTest {
         setId(customer, UUID.randomUUID());
         Invoice invoice = new Invoice(tenant, "INV-2026-0001", null, customer, new BigDecimal("100.00"), LocalDate.now(), userId);
         setId(invoice, UUID.randomUUID());
-        when(invoiceRepository.findByTenant_IdAndId(tenantId, invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoice.getId())).thenReturn(Optional.of(invoice));
 
         assertThrows(
             BadRequestException.class,
@@ -211,6 +211,27 @@ class AccountingServiceTest {
                 tenantId,
                 userId,
                 new CreateCreditNoteRequest(invoice.getId(), new BigDecimal("150.00"), "Too much"),
+                "127.0.0.1"
+            )
+        );
+    }
+
+    @Test
+    void issueCreditNote_cumulativeExceedingInvoiceTotal_throwsBadRequest() throws Exception {
+        Customer customer = new Customer(tenant, "CUST-2", "Globex", null, null, null);
+        setId(customer, UUID.randomUUID());
+        Invoice invoice = new Invoice(tenant, "INV-2026-0002", null, customer, new BigDecimal("100.00"), LocalDate.now(), userId);
+        setId(invoice, UUID.randomUUID());
+        when(invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoice.getId())).thenReturn(Optional.of(invoice));
+        when(creditNoteRepository.sumAmountByTenantIdAndInvoiceId(tenantId, invoice.getId()))
+            .thenReturn(new BigDecimal("60.00"));
+
+        assertThrows(
+            BadRequestException.class,
+            () -> accountingService.issueCreditNote(
+                tenantId,
+                userId,
+                new CreateCreditNoteRequest(invoice.getId(), new BigDecimal("50.00"), "Over cumulative total"),
                 "127.0.0.1"
             )
         );

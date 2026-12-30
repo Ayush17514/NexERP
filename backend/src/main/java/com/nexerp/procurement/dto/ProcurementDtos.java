@@ -34,7 +34,7 @@ public class ProcurementDtos {
         @NotNull UUID supplierId,
         @NotNull UUID warehouseId,
         @Size(max = 500) String notes,
-        @NotEmpty List<ItemRequest> items
+        @NotEmpty @jakarta.validation.Valid List<ItemRequest> items
     ) {
         public record ItemRequest(
             @NotNull UUID productId,

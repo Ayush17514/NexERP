@@ -61,8 +61,8 @@ public class EmailService {
 
     private void send(String toEmail, String subject, String html, String devLink) {
         if (!isLive()) {
-            log.warn("[DEV EMAIL — set NEXERP_RESEND_API_KEY for live delivery] To={} Subject='{}' Link={}",
-                toEmail, subject, devLink);
+            // Never log plaintext reset/verification tokens in any environment (closes SEC-02)
+            log.warn("Email delivery skipped (NEXERP_RESEND_API_KEY not configured). Subject='{}'", subject);
             return;
         }
         String json = "{\"from\":\"" + jsonEscape(fromAddress)

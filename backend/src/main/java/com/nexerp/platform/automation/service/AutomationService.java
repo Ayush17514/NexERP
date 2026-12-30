@@ -30,7 +30,10 @@ public class AutomationService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    public record CreateApiKeyRequest(@NotBlank String name, @NotBlank String scope) {}
+    public record CreateApiKeyRequest(
+        @NotBlank String name,
+        @NotBlank @Pattern(regexp = "^(READ|READ_WRITE)$", message = "Scope must be READ or READ_WRITE") String scope
+    ) {}
     public record ApiKeyResponse(UUID id, String name, String keyPrefix, String scope, boolean active, OffsetDateTime createdAt) {
         public static ApiKeyResponse from(ApiKey k) {
             return new ApiKeyResponse(k.getId(), k.getName(), k.getKeyPrefix(), k.getScope(), k.isActive(), k.getCreatedAt());
@@ -40,7 +43,7 @@ public class AutomationService {
 
     public record CreateWebhookRequest(
         @NotBlank String name,
-        @NotBlank @Pattern(regexp = "^https?://.+", message = "Target URL must start with http:// or https://") String targetUrl,
+        @NotBlank @Pattern(regexp = "^https://.+", message = "Target URL must start with https://") String targetUrl,
         @NotBlank String eventType
     ) {}
     public record WebhookResponse(UUID id, String name, String targetUrl, String eventType, String secretPrefix, boolean active, OffsetDateTime createdAt) {
@@ -137,11 +140,15 @@ public class AutomationService {
     }
 
     @Transactional
-    public WebhookResponse toggleWebhook(UUID tenantId, UUID webhookId, boolean active) {
+    public WebhookResponse toggleWebhook(UUID tenantId, UUID actorUserId, UUID webhookId, boolean active, String ipAddress) {
         WebhookEndpoint wh = webhookRepository.findByTenant_IdAndId(tenantId, webhookId)
             .orElseThrow(() -> new ResourceNotFoundException("Webhook not found"));
         wh.setActive(active);
-        return WebhookResponse.from(webhookRepository.save(wh));
+        WebhookEndpoint saved = webhookRepository.save(wh);
+        auditService.record(requireTenant(tenantId), actorUserId,
+            active ? "WEBHOOK_ENABLED" : "WEBHOOK_DISABLED", "WEBHOOK", saved.getId().toString(),
+            (active ? "Enabled" : "Disabled") + " webhook " + saved.getName(), ipAddress);
+        return WebhookResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -163,11 +170,15 @@ public class AutomationService {
     }
 
     @Transactional
-    public RuleResponse toggleRule(UUID tenantId, UUID ruleId, boolean active) {
+    public RuleResponse toggleRule(UUID tenantId, UUID actorUserId, UUID ruleId, boolean active, String ipAddress) {
         WorkflowRule rule = ruleRepository.findByTenant_IdAndId(tenantId, ruleId)
             .orElseThrow(() -> new ResourceNotFoundException("Workflow rule not found"));
         rule.setActive(active);
-        return RuleResponse.from(ruleRepository.save(rule));
+        WorkflowRule saved = ruleRepository.save(rule);
+        auditService.record(requireTenant(tenantId), actorUserId,
+            active ? "WORKFLOW_RULE_ENABLED" : "WORKFLOW_RULE_DISABLED", "WORKFLOW_RULE", saved.getId().toString(),
+            (active ? "Enabled" : "Disabled") + " workflow rule " + saved.getName(), ipAddress);
+        return RuleResponse.from(saved);
     }
 
     private Tenant requireTenant(UUID tenantId) {

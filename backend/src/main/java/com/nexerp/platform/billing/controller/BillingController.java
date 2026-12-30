@@ -6,6 +6,7 @@ import com.nexerp.platform.billing.dto.BillingDtos.WebhookEventRequest;
 import com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle;
 import com.nexerp.platform.billing.entity.TenantSubscription.Provider;
 import com.nexerp.platform.billing.service.BillingService;
+import com.nexerp.platform.billing.service.ExchangeRateService;
 import com.nexerp.platform.billing.service.RazorpayPaymentService;
 import com.nexerp.platform.notification.service.EmailService;
 import com.nexerp.platform.security.AuthenticatedUser;
@@ -39,6 +40,7 @@ public class BillingController {
     private final BillingService billingService;
     private final RazorpayPaymentService razorpayPaymentService;
     private final EmailService emailService;
+    private final ExchangeRateService exchangeRateService;
     private final ObjectMapper objectMapper;
     private final String webhookSecret;
 
@@ -47,12 +49,14 @@ public class BillingController {
         BillingService billingService,
         RazorpayPaymentService razorpayPaymentService,
         EmailService emailService,
+        ExchangeRateService exchangeRateService,
         ObjectMapper objectMapper,
         @Value("${nexerp.billing.webhook-secret:}") String webhookSecret
     ) {
         this.billingService = billingService;
         this.razorpayPaymentService = razorpayPaymentService;
         this.emailService = emailService;
+        this.exchangeRateService = exchangeRateService;
         this.objectMapper = objectMapper;
         this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
     }
@@ -62,7 +66,7 @@ public class BillingController {
         ObjectMapper objectMapper,
         String webhookSecret
     ) {
-        this(billingService, null, null, objectMapper, webhookSecret);
+        this(billingService, null, null, null, objectMapper, webhookSecret);
     }
 
     @GetMapping("/capabilities")
@@ -70,6 +74,25 @@ public class BillingController {
         return Map.of(
             "razorpayLive", razorpayPaymentService != null && razorpayPaymentService.isLive(),
             "emailLive", emailService != null && emailService.isLive()
+        );
+    }
+
+    @GetMapping("/exchange-rates")
+    public Map<String, Object> exchangeRates() {
+        if (exchangeRateService == null) {
+            return Map.of(
+                "base", "USD",
+                "rates", Map.of("USD", 1, "INR", 85.0, "EUR", 0.92, "GBP", 0.79),
+                "asOfDate", "",
+                "source", "fallback"
+            );
+        }
+        var snap = exchangeRateService.getSnapshot();
+        return Map.of(
+            "base", snap.base(),
+            "rates", snap.rates(),
+            "asOfDate", snap.asOfDate() == null ? "" : snap.asOfDate(),
+            "source", snap.source()
         );
     }
 
@@ -171,12 +194,38 @@ public class BillingController {
             ));
         }
 
+        // FIN-05: Independently fetch payment status from Razorpay API to confirm captured status
+        var paymentOpt = razorpayPaymentService.fetchPayment(paymentId);
+        if (paymentOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
+                "verified", false,
+                "message", "Could not confirm payment status with Razorpay. Please try again."
+            ));
+        }
+        var payment = paymentOpt.get();
+        if (!orderId.equals(payment.orderId())) {
+            billingService.markPaymentAttemptFailed(Provider.RAZORPAY, orderId, false);
+            return ResponseEntity.badRequest().body(Map.of(
+                "verified", false,
+                "message", "Payment does not match the expected order."
+            ));
+        }
+        if (!"captured".equalsIgnoreCase(payment.status())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "verified", false,
+                "status", payment.status(),
+                "message", "Payment is not captured yet (status: " + payment.status() + ")."
+            ));
+        }
+
         // Authoritative tenant, amount, currency & billing cycle are loaded from DB (never from client)
         var updated = billingService.settleVerifiedRazorpayOrder(
             user.tenantId(),
             user.userId(),
             orderId,
             paymentId,
+            payment.amountPaise(),
+            payment.currency(),
             httpRequest.getRemoteAddr()
         );
         return ResponseEntity.ok(Map.of(

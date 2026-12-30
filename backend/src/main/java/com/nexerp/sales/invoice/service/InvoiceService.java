@@ -109,7 +109,9 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public InvoiceResponse get(UUID tenantId, UUID invoiceId) {
-        Invoice invoice = requireInvoice(tenantId, invoiceId);
+        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
+        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
+            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         List<Payment> payments = paymentRepository.findAllByTenant_IdAndInvoice_IdOrderByPaidAtDesc(tenantId, invoiceId);
         return InvoiceResponse.from(invoice, payments);
     }
@@ -219,7 +221,9 @@ public class InvoiceService {
         RecordPaymentRequest request,
         String ipAddress
     ) {
-        Invoice invoice = requireInvoice(tenantId, invoiceId);
+        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
+        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
+            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         if (invoice.getStatus() == Invoice.Status.VOID) {
             throw new BadRequestException("Cannot record payment for a voided invoice");
         }
@@ -280,7 +284,9 @@ public class InvoiceService {
         UUID invoiceId,
         String ipAddress
     ) {
-        Invoice invoice = requireInvoice(tenantId, invoiceId);
+        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
+        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
+            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         if (invoice.getStatus() == Invoice.Status.VOID) {
             throw new BadRequestException("Invoice is already void");
         }
@@ -299,7 +305,9 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public String renderPrintableHtml(UUID tenantId, UUID invoiceId) {
-        Invoice invoice = requireInvoice(tenantId, invoiceId);
+        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
+        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
+            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         List<SalesOrderItem> items = itemRepository.findAllByTenant_IdAndSalesOrder_Id(
             tenantId, invoice.getSalesOrder().getId()
         );

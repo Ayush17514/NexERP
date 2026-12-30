@@ -3,7 +3,7 @@ import { Blocks, Check, CreditCard, Lock, Receipt, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatUsdInCurrency } from '../utils/currency';
+import { formatFxDisclosure, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
 import { PaymentCancelledError, openRazorpayCheckout } from '../utils/razorpay';
 import type { TenantSubscriptionSummary } from '../types';
 
@@ -71,6 +71,7 @@ export function ModulesPage() {
   });
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
+  const [fxMetaTick, setFxMetaTick] = useState(0);
   const [error, setError] = useState('');
 
   const canManage = user?.roles.some((r) => r === 'OWNER' || r === 'ADMIN') ?? false;
@@ -101,6 +102,7 @@ export function ModulesPage() {
 
   useEffect(() => {
     load();
+    loadLiveExchangeRates().then(() => setFxMetaTick((n) => n + 1));
   }, []);
 
   const toggle = async (code: string, enabled: boolean) => {
@@ -366,6 +368,11 @@ export function ModulesPage() {
                           ? 'Secured by Razorpay · UPI, Card, NetBanking'
                           : 'Payments temporarily unavailable'}
                       </span>
+                      {fxMetaTick >= 0 && formatFxDisclosure(subscription.currency) && (
+                        <span className="mt-0.5 font-mono text-[10px] text-[#8E9399]">
+                          {formatFxDisclosure(subscription.currency)}
+                        </span>
+                      )}
                     </div>
                   </>
                 )}

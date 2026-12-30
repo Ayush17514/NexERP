@@ -60,6 +60,12 @@ public class BillingService {
     private final ModuleSubscriptionService moduleSubscriptionService;
     private final DocumentSequenceService sequenceService;
     private final AuditService auditService;
+    private ExchangeRateService exchangeRateService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExchangeRateService(ExchangeRateService exchangeRateService) {
+        this.exchangeRateService = exchangeRateService;
+    }
 
     public BillingService(
         TenantSubscriptionRepository subscriptionRepository,
@@ -139,7 +145,10 @@ public class BillingService {
         String currency = tenant.getCurrency() == null || tenant.getCurrency().isBlank()
             ? "INR"
             : tenant.getCurrency().trim().toUpperCase(Locale.ROOT);
-        BigDecimal displayAmount = convertFromUsd(chargeUsd, currency);
+        BigDecimal fxRate = exchangeRateService != null
+            ? exchangeRateService.getRate(currency)
+            : exchangeRateFor(currency);
+        BigDecimal displayAmount = chargeUsd.multiply(fxRate).setScale(2, RoundingMode.HALF_UP);
         long amountPaise = displayAmount.multiply(new BigDecimal("100"))
             .setScale(0, RoundingMode.HALF_UP)
             .longValue();
@@ -215,6 +224,19 @@ public class BillingService {
         String paymentId,
         String ipAddress
     ) {
+        return settleVerifiedRazorpayOrder(tenantId, actorUserId, orderId, paymentId, -1L, null, ipAddress);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SubscriptionDetailsResponse settleVerifiedRazorpayOrder(
+        UUID tenantId,
+        UUID actorUserId,
+        String orderId,
+        String paymentId,
+        long capturedAmountPaise,
+        String capturedCurrency,
+        String ipAddress
+    ) {
         Tenant tenant = requireTenant(tenantId);
 
         // Consistent lock ordering: subscription -> payment_tx -> invoice
@@ -234,7 +256,26 @@ public class BillingService {
             return buildResponse(tenantId, sub, invoiceRepository.findByTenant_IdAndStatus(tenantId, BillingInvoice.Status.OPEN).orElse(null));
         }
 
+        // FIN-05: verify captured amount and currency match the authoritative server-created order
+        if (capturedAmountPaise >= 0) {
+            long expectedPaise = tx.getAmount().multiply(new BigDecimal("100"))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
+            if (capturedAmountPaise != expectedPaise) {
+                throw new BadRequestException("Captured payment amount does not match expected order amount");
+            }
+            if (capturedCurrency != null && !capturedCurrency.equalsIgnoreCase(tx.getCurrency())) {
+                throw new BadRequestException("Captured payment currency does not match expected order currency");
+            }
+        }
+
         BillingInvoice bill = tx.getInvoice();
+        // Close FIN-03 double-settlement bug: never overwrite externalReference on an already-PAID invoice
+        if (bill.getStatus() == BillingInvoice.Status.PAID) {
+            throw new ConflictException(
+                "Invoice " + bill.getInvoiceNumber() + " has already been settled. If you were charged twice, please contact support for a refund."
+            );
+        }
         BillingCycle authoritativeCycle = bill.getBillingCycle();
         BigDecimal authoritativeUsd = bill.getAmount();
         OffsetDateTime now = OffsetDateTime.now();
@@ -275,7 +316,8 @@ public class BillingService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SubscriptionDetailsResponse cancel(UUID tenantId, UUID actorUserId, String ipAddress) {
         Tenant tenant = requireTenant(tenantId);
-        TenantSubscription sub = subscriptionRepository.findByTenant_Id(tenantId)
+        TenantSubscription sub = subscriptionRepository.findByTenantIdForUpdate(tenantId)
+            .or(() -> subscriptionRepository.findByTenant_Id(tenantId))
             .orElseThrow(() -> new ResourceNotFoundException("Subscription not found"));
 
         if (sub.getStatus() == Status.CANCELED) {

@@ -86,6 +86,10 @@ public class TenantSubscription {
         if (status == Status.TRIALING) {
             return trialEndsAt == null || trialEndsAt.isAfter(now);
         }
+        // Cancel-at-period-end (ETH-01): retain paid access until prepaid currentPeriodEnd expires
+        if (status == Status.CANCELED && currentPeriodEnd != null && currentPeriodEnd.isAfter(now)) {
+            return true;
+        }
         return false;
     }
 

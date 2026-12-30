@@ -75,6 +75,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/tenants/check-slug").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/modules/catalog").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/billing/capabilities").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/billing/exchange-rates").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").permitAll()

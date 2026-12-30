@@ -2,7 +2,9 @@ package com.nexerp.platform.user.service;
 
 import com.nexerp.common.exception.BadRequestException;
 import com.nexerp.common.exception.ConflictException;
+import com.nexerp.common.exception.ForbiddenException;
 import com.nexerp.common.exception.ResourceNotFoundException;
+import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.access.entity.Role;
 import com.nexerp.platform.access.entity.UserRole;
 import com.nexerp.platform.access.repository.RoleRepository;
@@ -84,6 +86,13 @@ public class UserService {
         Tenant tenant = tenantRepository.findById(tenantId)
             .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
 
+        List<Role> requestedRoles = (request.roleIds() != null && !request.roleIds().isEmpty())
+            ? requireTenantRoles(tenantId, request.roleIds())
+            : List.of();
+        if (hasOwnerRole(requestedRoles) && !isActorOwner(tenantId, actorUserId)) {
+            throw new ForbiddenException("Only an OWNER can assign the OWNER role");
+        }
+
         User user = userRepository.save(
             new User(
                 tenant,
@@ -94,9 +103,8 @@ public class UserService {
             )
         );
 
-        if (request.roleIds() != null && !request.roleIds().isEmpty()) {
-            List<Role> roles = requireTenantRoles(tenantId, request.roleIds());
-            List<UserRole> assignments = roles.stream()
+        if (!requestedRoles.isEmpty()) {
+            List<UserRole> assignments = requestedRoles.stream()
                 .map(role -> new UserRole(user, role))
                 .toList();
             userRoleRepository.saveAll(assignments);
@@ -129,6 +137,13 @@ public class UserService {
         String ipAddress
     ) {
         User user = requireUser(tenantId, userId);
+        List<String> targetRoles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, userId);
+        boolean targetIsOwner = targetRoles.stream()
+            .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r));
+        if (targetIsOwner && !isActorOwner(tenantId, actorUserId)) {
+            throw new ForbiddenException("Only an OWNER can modify an OWNER account");
+        }
+
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByTenant_IdAndEmailIgnoreCaseAndIdNot(
@@ -141,6 +156,9 @@ public class UserService {
 
         if (request.status() == User.Status.INACTIVE && userId.equals(actorUserId)) {
             throw new BadRequestException("You cannot deactivate your own account");
+        }
+        if (targetIsOwner && request.status() == User.Status.INACTIVE && countActiveOwners(tenantId) <= 1) {
+            throw new ConflictException("Cannot deactivate the last active OWNER of the organization");
         }
 
         user.setFirstName(request.firstName().trim());
@@ -178,6 +196,15 @@ public class UserService {
         }
 
         User user = requireUser(tenantId, userId);
+        List<String> targetRoles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, userId);
+        boolean targetIsOwner = targetRoles.stream()
+            .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r));
+        if (targetIsOwner && !isActorOwner(tenantId, actorUserId)) {
+            throw new ForbiddenException("Only an OWNER can deactivate an OWNER account");
+        }
+        if (targetIsOwner && countActiveOwners(tenantId) <= 1) {
+            throw new ConflictException("Cannot deactivate the last active OWNER of the organization");
+        }
         user.setStatus(User.Status.INACTIVE);
         user = userRepository.save(user);
 
@@ -204,10 +231,24 @@ public class UserService {
         AssignUserRolesRequest request,
         String ipAddress
     ) {
+        if (userId.equals(actorUserId)) {
+            throw new ForbiddenException("You cannot modify your own roles");
+        }
         User user = requireUser(tenantId, userId);
+        List<String> existingRoles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, userId);
+        boolean targetIsOwner = existingRoles.stream()
+            .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r));
         List<Role> roles = request.roleIds().isEmpty()
             ? List.of()
             : requireTenantRoles(tenantId, request.roleIds());
+        boolean assigningOwner = hasOwnerRole(roles);
+
+        if ((assigningOwner || targetIsOwner) && !isActorOwner(tenantId, actorUserId)) {
+            throw new ForbiddenException("Only an OWNER can assign or remove the OWNER role");
+        }
+        if (targetIsOwner && !assigningOwner && countActiveOwners(tenantId) <= 1) {
+            throw new ConflictException("Cannot remove the OWNER role from the last active OWNER");
+        }
 
         userRoleRepository.deleteAllById_TenantIdAndId_UserId(tenantId, userId);
         if (!roles.isEmpty()) {
@@ -230,6 +271,23 @@ public class UserService {
         );
 
         return UserResponse.from(user, roleNames);
+    }
+
+    private boolean isActorOwner(UUID tenantId, UUID actorUserId) {
+        return userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, actorUserId).stream()
+            .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r));
+    }
+
+    private static boolean hasOwnerRole(List<Role> roles) {
+        return roles.stream().anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r.getName()));
+    }
+
+    private long countActiveOwners(UUID tenantId) {
+        return userRepository.findAllByTenant_IdOrderByCreatedAtAsc(tenantId).stream()
+            .filter(u -> u.getStatus() == User.Status.ACTIVE)
+            .filter(u -> userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, u.getId()).stream()
+                .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r)))
+            .count();
     }
 
     private User requireUser(UUID tenantId, UUID userId) {

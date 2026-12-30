@@ -105,11 +105,6 @@ class UserServiceTest {
         when(userRepository.existsByTenant_IdAndEmailIgnoreCase(tenant.getId(), "neha@acme.local"))
             .thenReturn(false);
         when(tenantRepository.findById(tenant.getId())).thenReturn(Optional.of(tenant));
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
-            User u = inv.getArgument(0);
-            ReflectionTestUtils.setField(u, "id", UUID.randomUUID());
-            return u;
-        });
         when(roleRepository.findAllByTenant_IdAndIdIn(tenant.getId(), List.of(foreignRoleId)))
             .thenReturn(List.of());
 

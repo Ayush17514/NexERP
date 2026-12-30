@@ -10,11 +10,18 @@ interface DocEntry {
   content: string;
 }
 
-const rawModules = import.meta.glob<string>('../../../docs/**/*.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
+const rawModules = import.meta.glob<string>(
+  [
+    '../../../docs/**/*.md',
+    '!../../../docs/security/security-limitations.md',
+    '!../../../docs/quality/**',
+  ],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }
+);
 
 // Keep internal owner-only audit reports private from the public /docs portal
 const HIDDEN_FROM_PUBLIC = new Set([

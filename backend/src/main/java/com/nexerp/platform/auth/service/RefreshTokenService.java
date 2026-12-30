@@ -43,20 +43,31 @@ public class RefreshTokenService {
         return rawToken;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public RefreshToken rotate(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new UnauthorizedException("Missing refresh token");
         }
         RefreshToken existing = refreshTokenRepository
-            .findByTokenHashWithTenant(sha256Hex(rawToken.trim()))
+            .findForUpdateByTokenHashWithTenant(sha256Hex(rawToken.trim()))
             .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
 
         if (!existing.isActive()) {
+            // SEC-03 reuse detection: if a previously revoked token is replayed, revoke all user sessions
+            if (existing.getRevokedAt() != null) {
+                refreshTokenRepository.revokeAllForUser(
+                    existing.getTenant().getId(), existing.getUserId(), OffsetDateTime.now()
+                );
+            }
             throw new UnauthorizedException("Refresh token has expired or been revoked");
         }
         existing.setRevokedAt(OffsetDateTime.now());
         return refreshTokenRepository.save(existing);
+    }
+
+    @Transactional
+    public int revokeAllForUser(UUID tenantId, UUID userId) {
+        return refreshTokenRepository.revokeAllForUser(tenantId, userId, OffsetDateTime.now());
     }
 
     @Transactional

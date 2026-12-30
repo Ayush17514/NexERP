@@ -145,15 +145,31 @@ public class ModuleSubscriptionService {
             .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
 
         if (enabled) {
-            // Block enabling paid modules when subscription is canceled, past-due, or trial-expired
+            // Fail-closed: require valid trial or active subscription to enable paid modules
             if (!module.isCore() && module.getMonthlyPrice().compareTo(BigDecimal.ZERO) > 0
                 && tenantSubscriptionRepository != null) {
-                boolean entitled = tenantSubscriptionRepository.findByTenant_Id(tenantId)
+                var subOpt = tenantSubscriptionRepository.findByTenant_Id(tenantId);
+                boolean entitled = subOpt
                     .map(sub -> sub.isEntitled(OffsetDateTime.now()))
-                    .orElse(true);
+                    .orElse(false);
                 if (!entitled) {
                     throw new ForbiddenException(
                         "An active subscription or valid trial is required to enable paid module '" + module.getName() + "'."
+                    );
+                }
+                // Close FIN-02 free-ride loophole: on an ACTIVE paid plan, newly added paid modules
+                // cannot be activated for free mid-cycle and then disabled before renewal.
+                var sub = subOpt.get();
+                boolean isAlreadyActivePaid = sub.getStatus() == com.nexerp.platform.billing.entity.TenantSubscription.Status.ACTIVE
+                    && sub.getCurrentPeriodEnd() != null
+                    && sub.getCurrentPeriodEnd().isAfter(OffsetDateTime.now());
+                boolean alreadyActive = tenantModuleRepository.findByTenant_IdAndModuleCode(tenantId, code)
+                    .map(tm -> tm.getStatus() == TenantModule.Status.ACTIVE)
+                    .orElse(false);
+                if (isAlreadyActivePaid && !alreadyActive) {
+                    throw new ForbiddenException(
+                        "Your plan is already paid for the current cycle. Mid-cycle paid module additions ('"
+                            + module.getName() + "') require an upgrade payment first."
                     );
                 }
             }

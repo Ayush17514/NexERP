@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
-import { formatUsdInCurrency } from '../utils/currency';
+import { formatFxDisclosure, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
 import { openRazorpayCheckout } from '../utils/razorpay';
 import { BrandMark } from '../components/BrandMark';
 import type { ModuleCatalogItem } from '../types';
@@ -51,6 +51,7 @@ export function RegisterPage() {
   const [slugCheck, setSlugCheck] = useState<SlugCheck>({ status: 'idle', message: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('trial');
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   const [form, setForm] = useState({
     organizationName: '',
@@ -68,8 +69,10 @@ export function RegisterPage() {
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [fxReady, setFxReady] = useState(0);
 
   useEffect(() => {
+    loadLiveExchangeRates().then(() => setFxReady((n) => n + 1));
     apiRequest<ModuleCatalogItem[]>('/api/v1/modules/catalog')
       .then((items) => setCatalog(items))
       .catch(() => {})
@@ -192,6 +195,10 @@ export function RegisterPage() {
         setError(msg);
         return;
       }
+    }
+    if (!consentAccepted) {
+      setError('Please accept the Terms of Service, Privacy Policy, and Refund Policy to continue.');
+      return;
     }
     if (paymentMode === 'razorpay' && !capabilities.razorpayLive) {
       setError('Razorpay is not configured on the server yet. Select 14-day free trial or configure Razorpay keys.');
@@ -459,7 +466,7 @@ export function RegisterPage() {
                   <div>
                     <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">Step 3 of 5</p>
                     <h1 className="mt-1 font-display text-2xl font-semibold tracking-[-0.02em]">Contact details</h1>
-                    <p className="mt-1 text-sm text-[#6B7076]">Used for sign-in, invoices, and Cashfree payment receipts.</p>
+                    <p className="mt-1 text-sm text-[#6B7076]">Used for sign-in, invoices, and Razorpay payment receipts.</p>
                   </div>
 
                   <div>
@@ -572,7 +579,12 @@ export function RegisterPage() {
 
                   <div className="flex items-center justify-between border-y border-[#E5E2DC] py-3.5 text-sm">
                     <span className="text-[#4B5056]">{form.organizationName} · {selected.length} modules</span>
-                    <span className="font-mono font-semibold text-[#0E0F10]">{formatUsdInCurrency(estimatedTotal, form.currency)}/mo</span>
+                    <div className="text-right">
+                      <span className="font-mono font-semibold text-[#0E0F10]">{formatUsdInCurrency(estimatedTotal, form.currency)}/mo</span>
+                      {fxReady >= 0 && formatFxDisclosure(form.currency) && (
+                        <p className="font-mono text-[10px] text-[#8E9399]">{formatFxDisclosure(form.currency)}</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2.5">
@@ -619,6 +631,30 @@ export function RegisterPage() {
                       </div>
                     </label>
                   </div>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-[#4B5056]">
+                    <input
+                      type="checkbox"
+                      checked={consentAccepted}
+                      onChange={(e) => { setConsentAccepted(e.target.checked); setError(''); }}
+                      className="mt-0.5 accent-[#0F4C3A]"
+                    />
+                    <span>
+                      I agree to the{' '}
+                      <Link to="/terms" target="_blank" className="font-medium text-[#0F4C3A] underline underline-offset-2">
+                        Terms of Service
+                      </Link>
+                      ,{' '}
+                      <Link to="/privacy" target="_blank" className="font-medium text-[#0F4C3A] underline underline-offset-2">
+                        Privacy Policy
+                      </Link>
+                      , and{' '}
+                      <Link to="/refund" target="_blank" className="font-medium text-[#0F4C3A] underline underline-offset-2">
+                        Refund &amp; Cancellation Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
                 </div>
               )}
 
@@ -649,7 +685,7 @@ export function RegisterPage() {
                 ) : (
                   <button
                     type="submit"
-                    disabled={submitting || (paymentMode === 'razorpay' && !capabilities.razorpayLive)}
+                    disabled={submitting || !consentAccepted || (paymentMode === 'razorpay' && !capabilities.razorpayLive)}
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#0F4C3A] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
                   >
                     {submitting

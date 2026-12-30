@@ -3,7 +3,7 @@ spring:
     name: nexerp
 
   profiles:
-    active: dev
+    active: prod
 
 nexerp:
   security:

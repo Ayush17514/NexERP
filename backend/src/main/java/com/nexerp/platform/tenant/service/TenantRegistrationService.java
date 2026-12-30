@@ -8,6 +8,8 @@ import com.nexerp.platform.access.service.DefaultRoleProvisioningService;
 import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
+import com.nexerp.platform.billing.entity.TenantSubscription;
+import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
 import com.nexerp.platform.module.service.ModuleSubscriptionService;
 import com.nexerp.platform.security.AuthenticatedUser;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +39,7 @@ public class TenantRegistrationService {
     private final JwtService jwtService;
     private final AuditService auditService;
     private final ModuleSubscriptionService moduleSubscriptionService;
+    private final TenantSubscriptionRepository tenantSubscriptionRepository;
 
     @Autowired
     public TenantRegistrationService(
@@ -47,7 +50,8 @@ public class TenantRegistrationService {
         PasswordEncoder passwordEncoder,
         JwtService jwtService,
         AuditService auditService,
-        ModuleSubscriptionService moduleSubscriptionService
+        ModuleSubscriptionService moduleSubscriptionService,
+        TenantSubscriptionRepository tenantSubscriptionRepository
     ) {
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
@@ -57,6 +61,7 @@ public class TenantRegistrationService {
         this.jwtService = jwtService;
         this.auditService = auditService;
         this.moduleSubscriptionService = moduleSubscriptionService;
+        this.tenantSubscriptionRepository = tenantSubscriptionRepository;
     }
 
     public TenantRegistrationService(
@@ -69,7 +74,7 @@ public class TenantRegistrationService {
         AuditService auditService
     ) {
         this(tenantRepository, userRepository, userRoleRepository, defaultRoleProvisioningService,
-            passwordEncoder, jwtService, auditService, null);
+            passwordEncoder, jwtService, auditService, null, null);
     }
 
     @Transactional
@@ -95,10 +100,23 @@ public class TenantRegistrationService {
             defaultRoleProvisioningService.provisionDefaultRoles(tenant);
         Role ownerRole = defaultRoles.get(DefaultRoleType.OWNER);
 
-        // 2b. Provision selected ERP modules (defaults to all if omitted)
+        // 2b. Provision selected ERP modules (fail-closed to PLATFORM if omitted)
         List<String> activeModules = moduleSubscriptionService != null
             ? moduleSubscriptionService.provisionModules(tenant, request.selectedModules())
             : List.of("PLATFORM");
+
+        // 2c. Immediately create a 14-day TRIALING subscription record (closes FIN-01 permanent free-access bypass)
+        if (tenantSubscriptionRepository != null) {
+            java.math.BigDecimal monthlyTotal = moduleSubscriptionService != null
+                ? moduleSubscriptionService.getSubscriptionSummary(tenant.getId()).estimatedMonthlyTotal()
+                : java.math.BigDecimal.ZERO;
+            tenantSubscriptionRepository.save(new TenantSubscription(
+                tenant,
+                tenant.getCurrency(),
+                monthlyTotal,
+                java.time.OffsetDateTime.now().plusDays(14)
+            ));
+        }
 
         // 3. Create initial OWNER user with BCrypt password hash
         String passwordHash = passwordEncoder.encode(request.ownerPassword());

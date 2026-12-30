@@ -29,8 +29,10 @@ public class RazorpayPaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(RazorpayPaymentService.class);
     private static final String ORDERS_URL = "https://api.razorpay.com/v1/orders";
+    private static final String PAYMENTS_URL = "https://api.razorpay.com/v1/payments/";
 
     public record RazorpayOrderResult(String orderId, long amountPaise, String currency, String keyId) {}
+    public record RazorpayPaymentDetails(String paymentId, String orderId, String status, long amountPaise, String currency) {}
 
     private final String keyId;
     private final String keySecret;
@@ -126,6 +128,47 @@ public class RazorpayPaymentService {
             throw ex;
         } catch (Exception ex) {
             log.error("Razorpay order request error: {}", ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Fetches authoritative payment state directly from GET https://api.razorpay.com/v1/payments/{id}
+     * to verify captured status, order association, amount, and currency (closes FIN-05).
+     */
+    public Optional<RazorpayPaymentDetails> fetchPayment(String paymentId) {
+        if (!isLive() || paymentId == null || paymentId.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = paymentId.trim();
+        if (!trimmed.matches("^pay_[A-Za-z0-9]{6,40}$")) {
+            return Optional.empty();
+        }
+        String basicAuth = Base64.getEncoder().encodeToString(
+            (keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8)
+        );
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(PAYMENTS_URL + trimmed))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Basic " + basicAuth)
+                .GET()
+                .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 300) {
+                log.error("Razorpay fetch payment failed ({}) for {}: {}", response.statusCode(), trimmed, response.body());
+                return Optional.empty();
+            }
+            JsonNode node = objectMapper.readTree(response.body());
+            return Optional.of(new RazorpayPaymentDetails(
+                node.hasNonNull("id") ? node.get("id").asText() : trimmed,
+                node.hasNonNull("order_id") ? node.get("order_id").asText() : "",
+                node.hasNonNull("status") ? node.get("status").asText() : "",
+                node.hasNonNull("amount") ? node.get("amount").asLong() : 0L,
+                node.hasNonNull("currency") ? node.get("currency").asText() : ""
+            ));
+        } catch (Exception ex) {
+            log.error("Razorpay fetch payment error for {}: {}", trimmed, ex.getMessage());
             return Optional.empty();
         }
     }

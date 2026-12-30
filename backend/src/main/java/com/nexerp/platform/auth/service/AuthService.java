@@ -26,6 +26,7 @@ import java.util.Locale;
 public class AuthService {
 
     static final int MAX_FAILED_ATTEMPTS = 5;
+    static final long LOCKOUT_MINUTES = 15;
 
     private final TenantRepository tenantRepository;
     private final UserRepository userRepository;
@@ -65,7 +66,7 @@ public class AuthService {
         this(tenantRepository, userRepository, userRoleRepository, passwordEncoder, jwtService, auditService, null);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String normalizedSlug = request.tenantSlug().trim().toLowerCase(Locale.ROOT);
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
@@ -80,12 +81,21 @@ public class AuthService {
         User user = userRepository.findByTenant_IdAndEmailIgnoreCase(tenant.getId(), normalizedEmail)
             .orElseThrow(() -> new UnauthorizedException("Invalid organization, email, or password"));
 
+        if (user.getStatus() == User.Status.LOCKED
+            && user.getLockedAt() != null
+            && user.getLockedAt().plusMinutes(LOCKOUT_MINUTES).isBefore(OffsetDateTime.now())) {
+            user.setStatus(User.Status.ACTIVE);
+            user.setFailedLoginAttempts(0);
+            user.setLockedAt(null);
+            userRepository.save(user);
+        }
+
         if (user.getStatus() != User.Status.ACTIVE) {
             auditService.record(
                 tenant, user.getId(), "AUTH_LOGIN_BLOCKED", "USER", user.getId().toString(),
                 "Login blocked for user status " + user.getStatus(), ipAddress
             );
-            throw new UnauthorizedException("User account is " + user.getStatus().name().toLowerCase(Locale.ROOT));
+            throw new UnauthorizedException("Invalid organization, email, or password");
         }
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -97,9 +107,9 @@ public class AuthService {
                 userRepository.save(user);
                 auditService.record(
                     tenant, user.getId(), "AUTH_ACCOUNT_LOCKED", "USER", user.getId().toString(),
-                    "Account locked after " + attempts + " failed login attempts", ipAddress
+                    "Account temporarily locked after " + attempts + " failed login attempts", ipAddress
                 );
-                throw new UnauthorizedException("Account locked after repeated failed login attempts");
+                throw new UnauthorizedException("Invalid organization, email, or password");
             }
             userRepository.save(user);
             auditService.record(

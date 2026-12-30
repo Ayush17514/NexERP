@@ -100,10 +100,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             claims.tenantId(),
             claims.userId()
         );
-        // Fail-closed live entitlement check: canceled, past-due, or expired-trial tenants retain only PLATFORM
+        // Fail-closed live entitlement check: missing, canceled, past-due, or expired-trial tenants retain only PLATFORM
         boolean entitled = tenantSubscriptionRepository.findByTenant_Id(tenant.getId())
             .map(sub -> sub.isEntitled(OffsetDateTime.now()))
-            .orElse(true); // Tenants created before V9 before backfill are allowed until V9 runs
+            .orElse(false);
         List<String> activeModules = entitled
             ? tenantModuleRepository.findActiveModuleCodes(tenant.getId())
             : List.of("PLATFORM");

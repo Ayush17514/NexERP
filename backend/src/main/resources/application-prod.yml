@@ -1,5 +1,6 @@
 server:
   port: ${PORT:8080}
+  forward-headers-strategy: framework
 
 spring:
   datasource:
@@ -34,6 +35,7 @@ nexerp:
     webhook-secret: ${NEXERP_BILLING_WEBHOOK_SECRET}
     razorpay-key-id: ${NEXERP_RAZORPAY_KEY_ID:${RAZORPAY_KEY_ID:}}
     razorpay-key-secret: ${NEXERP_RAZORPAY_KEY_SECRET:${RAZORPAY_KEY_SECRET:}}
+    fx-api-url: ${NEXERP_FX_API_URL:https://api.frankfurter.dev/v2/rates?base=USD&quotes=INR,EUR,GBP}
   email:
     resend-api-key: ${NEXERP_RESEND_API_KEY:}
     from: ${NEXERP_EMAIL_FROM:NexERP <noreply@nexerp.app>}

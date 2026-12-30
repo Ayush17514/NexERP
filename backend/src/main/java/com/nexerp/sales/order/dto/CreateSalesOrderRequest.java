@@ -1,6 +1,7 @@
 package com.nexerp.sales.order.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,7 @@ public record CreateSalesOrderRequest(
     BigDecimal discountAmount,
 
     @DecimalMin(value = "0.0", inclusive = true, message = "Tax rate must be non-negative")
+    @DecimalMax(value = "100.0", inclusive = true, message = "Tax rate cannot exceed 100%")
     BigDecimal taxRate,
 
     @Size(max = 500)

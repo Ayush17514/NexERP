@@ -110,7 +110,7 @@ class InvoiceServiceTest {
         UUID invoiceId = UUID.randomUUID();
         ReflectionTestUtils.setField(invoice, "id", invoiceId);
 
-        when(invoiceRepository.findByTenant_IdAndId(tenant.getId(), invoiceId)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findForUpdateByTenantIdAndId(tenant.getId(), invoiceId)).thenReturn(Optional.of(invoice));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
             Payment p = inv.getArgument(0);
             ReflectionTestUtils.setField(p, "id", UUID.randomUUID());
@@ -144,7 +144,7 @@ class InvoiceServiceTest {
         UUID invoiceId = UUID.randomUUID();
         ReflectionTestUtils.setField(invoice, "id", invoiceId);
 
-        when(invoiceRepository.findByTenant_IdAndId(tenant.getId(), invoiceId)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findForUpdateByTenantIdAndId(tenant.getId(), invoiceId)).thenReturn(Optional.of(invoice));
 
         assertThrows(BadRequestException.class, () ->
             service.recordPayment(

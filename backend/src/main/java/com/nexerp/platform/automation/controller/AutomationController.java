@@ -76,9 +76,12 @@ public class AutomationController {
     public WebhookResponse toggleWebhook(
         @AuthenticationPrincipal AuthenticatedUser user,
         @PathVariable UUID webhookId,
-        @RequestBody Map<String, Boolean> body
+        @RequestBody Map<String, Boolean> body,
+        HttpServletRequest httpRequest
     ) {
-        return automationService.toggleWebhook(user.tenantId(), webhookId, Boolean.TRUE.equals(body.get("active")));
+        return automationService.toggleWebhook(
+            user.tenantId(), user.userId(), webhookId, Boolean.TRUE.equals(body.get("active")), httpRequest.getRemoteAddr()
+        );
     }
 
     @GetMapping("/rules")
@@ -104,8 +107,11 @@ public class AutomationController {
     public RuleResponse toggleRule(
         @AuthenticationPrincipal AuthenticatedUser user,
         @PathVariable UUID ruleId,
-        @RequestBody Map<String, Boolean> body
+        @RequestBody Map<String, Boolean> body,
+        HttpServletRequest httpRequest
     ) {
-        return automationService.toggleRule(user.tenantId(), ruleId, Boolean.TRUE.equals(body.get("active")));
+        return automationService.toggleRule(
+            user.tenantId(), user.userId(), ruleId, Boolean.TRUE.equals(body.get("active")), httpRequest.getRemoteAddr()
+        );
     }
 }

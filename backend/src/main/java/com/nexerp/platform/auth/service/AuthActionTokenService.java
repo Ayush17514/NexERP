@@ -40,6 +40,12 @@ public class AuthActionTokenService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final EmailService emailService;
+    private RefreshTokenService refreshTokenService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRefreshTokenService(RefreshTokenService refreshTokenService) {
+        this.refreshTokenService = refreshTokenService;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AuthActionTokenService(
@@ -90,7 +96,7 @@ public class AuthActionTokenService {
                 if (emailService != null) {
                     emailService.sendPasswordReset(user.getEmail(), tenant.getSlug(), raw);
                 } else {
-                    log.info("[DEV EMAIL] Password reset link for {} ({}): /reset-password?token={}", user.getEmail(), tenant.getSlug(), raw);
+                    log.warn("Password reset requested but EmailService is not configured (token suppressed)");
                 }
             })
         );
@@ -109,6 +115,10 @@ public class AuthActionTokenService {
         User user = userRepository.findByTenant_IdAndId(token.getTenant().getId(), token.getUserId())
             .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
+        if (user.getStatus() == User.Status.INACTIVE) {
+            throw new BadRequestException("Cannot reset password for an inactive account");
+        }
+
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setFailedLoginAttempts(0);
         user.setLockedAt(null);
@@ -119,6 +129,11 @@ public class AuthActionTokenService {
 
         token.setUsedAt(OffsetDateTime.now());
         tokenRepository.save(token);
+
+        // SEC-03: revoke all active refresh tokens on password reset to kick out stolen sessions
+        if (refreshTokenService != null) {
+            refreshTokenService.revokeAllForUser(token.getTenant().getId(), user.getId());
+        }
 
         auditService.record(
             token.getTenant(), user.getId(), "PASSWORD_RESET_COMPLETED", "USER", user.getId().toString(),
@@ -166,11 +181,20 @@ public class AuthActionTokenService {
         User user = userRepository.findByTenant_IdAndId(token.getTenant().getId(), token.getUserId())
             .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
+        if (user.getStatus() == User.Status.INACTIVE) {
+            throw new BadRequestException("Cannot reset password for an inactive account");
+        }
+
         user.setEmailVerified(true);
         userRepository.save(user);
 
         token.setUsedAt(OffsetDateTime.now());
         tokenRepository.save(token);
+
+        // SEC-03: revoke all active refresh tokens on password reset to kick out stolen sessions
+        if (refreshTokenService != null) {
+            refreshTokenService.revokeAllForUser(token.getTenant().getId(), user.getId());
+        }
 
         auditService.record(
             token.getTenant(), user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(),

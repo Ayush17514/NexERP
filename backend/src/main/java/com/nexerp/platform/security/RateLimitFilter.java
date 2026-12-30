@@ -29,10 +29,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_SECONDS = 60;
+    private static final int MAX_BUCKETS = 10_000;
     private static final Map<String, Integer> ENDPOINT_LIMITS = Map.of(
         "POST:/api/v1/auth/login", 10,
         "POST:/api/v1/auth/refresh", 20,
-        "POST:/api/v1/tenants/register", 5
+        "POST:/api/v1/auth/forgot-password", 5,
+        "POST:/api/v1/auth/reset-password", 10,
+        "POST:/api/v1/auth/verify-email", 10,
+        "POST:/api/v1/tenants/register", 5,
+        "GET:/api/v1/tenants/check-slug", 30
     );
 
     private final ObjectMapper objectMapper;
@@ -48,7 +53,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         HttpServletResponse response,
         FilterChain filterChain
     ) throws ServletException, IOException {
-        String endpointKey = request.getMethod() + ":" + request.getRequestURI();
+        String normalizedPath = normalizePath(request.getRequestURI());
+        String endpointKey = request.getMethod() + ":" + normalizedPath;
         Integer limit = ENDPOINT_LIMITS.get(endpointKey);
 
         if (limit != null) {
@@ -75,6 +81,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
     boolean tryAcquire(String bucketKey, int maxRequests) {
         long now = Instant.now().getEpochSecond();
         long cutoff = now - WINDOW_SECONDS;
+        if (requestWindows.size() >= MAX_BUCKETS) {
+            requestWindows.entrySet().removeIf(entry -> {
+                Deque<Long> q = entry.getValue();
+                synchronized (q) {
+                    while (!q.isEmpty() && q.peekFirst() <= cutoff) {
+                        q.pollFirst();
+                    }
+                    return q.isEmpty();
+                }
+            });
+            if (requestWindows.size() >= MAX_BUCKETS) {
+                return false;
+            }
+        }
         Deque<Long> timestamps = requestWindows.computeIfAbsent(bucketKey, k -> new ArrayDeque<>());
         synchronized (timestamps) {
             while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {
@@ -86,6 +106,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             timestamps.addLast(now);
             return true;
         }
+    }
+
+    private static String normalizePath(String uri) {
+        if (uri == null || uri.isEmpty()) {
+            return "/";
+        }
+        String cleaned = uri.replaceAll(";[^/]*", "").replaceAll("/+", "/").toLowerCase();
+        if (cleaned.length() > 1 && cleaned.endsWith("/")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1);
+        }
+        return cleaned;
     }
 
     public static String resolveClientIp(HttpServletRequest request) {

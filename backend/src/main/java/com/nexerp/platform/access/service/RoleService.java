@@ -110,6 +110,7 @@ public class RoleService {
         List<String> assignedCodes = List.of();
         if (request.permissionCodes() != null && !request.permissionCodes().isEmpty()) {
             List<Permission> permissions = requirePermissions(request.permissionCodes());
+            assertActorCanGrantPermissions(tenantId, actorUserId, permissions);
             List<RolePermission> mappings = permissions.stream()
                 .map(permission -> new RolePermission(role, permission))
                 .toList();
@@ -186,10 +187,21 @@ public class RoleService {
         if (role.isSystem() && DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(role.getName())) {
             throw new ForbiddenException("Permissions for the OWNER role cannot be modified");
         }
+        boolean actorIsOwner = isActorOwner(tenantId, actorUserId);
+        if (role.isSystem() && !actorIsOwner) {
+            throw new ForbiddenException("Only an OWNER can modify permissions on system roles");
+        }
+        if (!actorIsOwner) {
+            List<String> actorRoles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, actorUserId);
+            if (actorRoles.stream().anyMatch(r -> r.equalsIgnoreCase(role.getName()))) {
+                throw new ForbiddenException("You cannot modify permissions on a role assigned to yourself");
+            }
+        }
 
         List<Permission> permissions = request.permissionCodes().isEmpty()
             ? List.of()
             : requirePermissions(request.permissionCodes());
+        assertActorCanGrantPermissions(tenantId, actorUserId, permissions);
 
         rolePermissionRepository.deleteAllById_TenantIdAndId_RoleId(tenantId, roleId);
         if (!permissions.isEmpty()) {
@@ -246,6 +258,29 @@ public class RoleService {
             "Deleted custom role '" + role.getName() + "'",
             ipAddress
         );
+    }
+
+    private boolean isActorOwner(UUID tenantId, UUID actorUserId) {
+        return userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, actorUserId).stream()
+            .anyMatch(r -> DefaultRoleType.OWNER.getRoleName().equalsIgnoreCase(r));
+    }
+
+    private void assertActorCanGrantPermissions(UUID tenantId, UUID actorUserId, List<Permission> requested) {
+        if (requested.isEmpty() || isActorOwner(tenantId, actorUserId)) {
+            return;
+        }
+        java.util.Set<String> held = new java.util.HashSet<>(
+            userRoleRepository.findPermissionCodesByTenantIdAndUserId(tenantId, actorUserId)
+        );
+        List<String> unheld = requested.stream()
+            .map(Permission::getCode)
+            .filter(code -> !held.contains(code))
+            .toList();
+        if (!unheld.isEmpty()) {
+            throw new ForbiddenException(
+                "You cannot grant permissions you do not possess: " + String.join(", ", unheld)
+            );
+        }
     }
 
     private Role requireRole(UUID tenantId, UUID roleId) {

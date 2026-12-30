@@ -80,13 +80,13 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
         boolean entitled = tenantSubscriptionRepository.findByTenant_Id(tenant.getId())
             .map(sub -> sub.isEntitled(OffsetDateTime.now()))
-            .orElse(true);
+            .orElse(false);
         List<String> activeModules = entitled
             ? tenantModuleRepository.findActiveModuleCodes(tenant.getId())
             : List.of("PLATFORM");
 
         List<String> permissions = permissionsForScope(apiKey.getScope());
-        List<String> roles = "ADMIN".equalsIgnoreCase(apiKey.getScope()) ? List.of("ADMIN") : List.of("API_CLIENT");
+        List<String> roles = List.of("API_CLIENT");
 
         AuthenticatedUser principal = new AuthenticatedUser(
             UUID.nameUUIDFromBytes(("apikey:" + apiKey.getId()).getBytes(StandardCharsets.UTF_8)),
@@ -125,17 +125,8 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                 "hr.view", "hr.manage"
             );
         }
-        return List.of(
-            "users.view", "roles.view", "audit.view",
-            "inventory.view", "inventory.create", "inventory.update",
-            "warehouses.view", "warehouses.create", "warehouses.update",
-            "sales.view", "sales.create", "sales.update", "sales.approve",
-            "invoices.view", "invoices.create",
-            "accounting.view", "accounting.create", "accounting.post",
-            "crm.view", "crm.manage",
-            "hr.view", "hr.manage",
-            "automation.view", "automation.manage"
-        );
+        // Fail closed: unknown or malformed API key scopes grant zero permissions
+        return List.of();
     }
 
     private static String sha256Hex(String value) {

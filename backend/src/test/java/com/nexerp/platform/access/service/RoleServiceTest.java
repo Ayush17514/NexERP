@@ -75,6 +75,8 @@ class RoleServiceTest {
         });
         when(permissionRepository.findAllByCodeIn(List.of("inventory.view")))
             .thenReturn(List.of(invView));
+        when(userRoleRepository.findRoleNamesByTenantIdAndUserId(tenant.getId(), actorId))
+            .thenReturn(List.of("OWNER"));
 
         RoleResponse response = roleService.createRole(
             tenant.getId(), actorId,

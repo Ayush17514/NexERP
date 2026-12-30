@@ -261,16 +261,22 @@ public class AccountingService {
     public CreditNoteResponse issueCreditNote(
         UUID tenantId, UUID actorUserId, CreateCreditNoteRequest request, String ipAddress
     ) {
-        Invoice invoice = invoiceRepository.findByTenant_IdAndId(tenantId, request.invoiceId())
+        // Lock invoice row to prevent concurrent over-crediting (FIN-07)
+        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, request.invoiceId())
             .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
 
         if (invoice.getStatus() == Invoice.Status.VOID) {
             throw new BadRequestException("Cannot issue a credit note against a VOID invoice");
         }
-        if (request.amount().compareTo(invoice.getTotalAmount()) > 0) {
+        BigDecimal alreadyCredited = creditNoteRepository.sumAmountByTenantIdAndInvoiceId(tenantId, invoice.getId());
+        if (alreadyCredited == null) {
+            alreadyCredited = BigDecimal.ZERO;
+        }
+        BigDecimal remaining = invoice.getTotalAmount().subtract(alreadyCredited);
+        if (request.amount().compareTo(remaining) > 0) {
             throw new BadRequestException(
                 "Credit note amount (" + request.amount().toPlainString()
-                    + ") cannot exceed invoice total (" + invoice.getTotalAmount().toPlainString() + ")"
+                    + ") exceeds remaining creditable balance (" + remaining.toPlainString() + ")"
             );
         }
 

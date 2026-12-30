@@ -81,7 +81,7 @@ public class WebhookDispatcherService {
         try {
             URI uri = URI.create(rawUrl);
             String scheme = uri.getScheme();
-            if (scheme == null || (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http"))) {
+            if (scheme == null || !scheme.equalsIgnoreCase("https")) {
                 return false;
             }
             String host = uri.getHost();
@@ -92,15 +92,44 @@ public class WebhookDispatcherService {
             if (lower.equals("localhost") || lower.endsWith(".local")) {
                 return false;
             }
-            InetAddress addr = InetAddress.getByName(host);
-            return !(addr.isLoopbackAddress()
-                || addr.isAnyLocalAddress()
-                || addr.isLinkLocalAddress()
-                || addr.isSiteLocalAddress()
-                || addr.isMulticastAddress());
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            if (addresses.length == 0) {
+                return false;
+            }
+            for (InetAddress addr : addresses) {
+                if (isBlockedAddress(addr)) {
+                    return false;
+                }
+            }
+            return true;
         } catch (Exception ex) {
             return false;
         }
+    }
+
+    private static boolean isBlockedAddress(InetAddress addr) {
+        if (addr.isLoopbackAddress()
+            || addr.isAnyLocalAddress()
+            || addr.isLinkLocalAddress()
+            || addr.isSiteLocalAddress()
+            || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            // 0.0.0.0/8, CGNAT 100.64.0.0/10, 192.0.0.0/24, 198.18.0.0/15
+            if (b0 == 0) return true;
+            if (b0 == 100 && b1 >= 64 && b1 <= 127) return true;
+            if (b0 == 192 && b1 == 0 && (bytes[2] & 0xFF) == 0) return true;
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return true;
+        } else if (bytes.length == 16) {
+            // IPv6 Unique Local Address fc00::/7
+            int first = bytes[0] & 0xFE;
+            if (first == 0xFC) return true;
+        }
+        return false;
     }
 
     private static String hmacSha256(String payload, String secret) throws Exception {

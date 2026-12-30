@@ -86,11 +86,10 @@ export function InvoicesPage() {
   const openPrintable = async (id: string) => {
     try {
       const html = await apiFetchText(`/api/v1/invoices/${id}/document`);
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.write(html);
-        win.document.close();
-      }
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to open invoice document');
     }
