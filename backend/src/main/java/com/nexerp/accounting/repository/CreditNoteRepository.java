@@ -12,6 +12,6 @@ import java.util.UUID;
 public interface CreditNoteRepository extends JpaRepository<CreditNote, UUID> {
     List<CreditNote> findAllByTenant_IdOrderByCreatedAtDesc(UUID tenantId);
 
-    @Query("SELECT COALESCE(SUM(c.amount), 0) FROM CreditNote c WHERE c.tenant.id = :tenantId AND c.invoice.id = :invoiceId")
+    @Query("SELECT COALESCE(SUM(c.amount), 0) FROM CreditNote c WHERE c.tenant.id = :tenantId AND c.invoice.id = :invoiceId AND c.status = 'ISSUED'")
     BigDecimal sumAmountByTenantIdAndInvoiceId(@Param("tenantId") UUID tenantId, @Param("invoiceId") UUID invoiceId);
 }

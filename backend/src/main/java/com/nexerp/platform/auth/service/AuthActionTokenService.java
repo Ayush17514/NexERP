@@ -81,6 +81,9 @@ public class AuthActionTokenService {
         }
         tenantRepository.findBySlug(tenantSlug.trim().toLowerCase(java.util.Locale.ROOT)).ifPresent(tenant ->
             userRepository.findByTenant_IdAndEmailIgnoreCase(tenant.getId(), email.trim()).ifPresent(user -> {
+                tokenRepository.invalidateUnusedTokens(
+                    tenant.getId(), user.getId(), TokenType.PASSWORD_RESET, OffsetDateTime.now()
+                );
                 String raw = generateRawToken();
                 tokenRepository.save(new AuthActionToken(
                     tenant,
@@ -105,7 +108,7 @@ public class AuthActionTokenService {
     @Transactional
     public void resetPassword(String rawToken, String newPassword, String ipAddress) {
         AuthActionToken token = tokenRepository
-            .findByTokenHashAndTypeWithTenant(sha256Hex(rawToken.trim()), TokenType.PASSWORD_RESET)
+            .findForUpdateByTokenHashAndTypeWithTenant(sha256Hex(rawToken.trim()), TokenType.PASSWORD_RESET)
             .orElseThrow(() -> new BadRequestException("Invalid or expired password reset link"));
 
         if (!token.isUsable()) {
@@ -127,8 +130,12 @@ public class AuthActionTokenService {
         }
         userRepository.save(user);
 
-        token.setUsedAt(OffsetDateTime.now());
+        OffsetDateTime now = OffsetDateTime.now();
+        token.setUsedAt(now);
         tokenRepository.save(token);
+        tokenRepository.invalidateUnusedTokens(
+            token.getTenant().getId(), user.getId(), TokenType.PASSWORD_RESET, now
+        );
 
         // SEC-03: revoke all active refresh tokens on password reset to kick out stolen sessions
         if (refreshTokenService != null) {
@@ -149,6 +156,9 @@ public class AuthActionTokenService {
             return;
         }
         Tenant tenant = user.getTenant();
+        tokenRepository.invalidateUnusedTokens(
+            tenant.getId(), user.getId(), TokenType.EMAIL_VERIFY, OffsetDateTime.now()
+        );
         String raw = generateRawToken();
         tokenRepository.save(new AuthActionToken(
             tenant,
@@ -164,14 +174,14 @@ public class AuthActionTokenService {
         if (emailService != null) {
             emailService.sendEmailVerification(user.getEmail(), raw);
         } else {
-            log.info("[DEV EMAIL] Email verify link for {}: /verify-email?token={}", user.getEmail(), raw);
+            log.warn("Email verification requested but EmailService is not configured (token suppressed)");
         }
     }
 
     @Transactional
     public void verifyEmail(String rawToken, String ipAddress) {
         AuthActionToken token = tokenRepository
-            .findByTokenHashAndTypeWithTenant(sha256Hex(rawToken.trim()), TokenType.EMAIL_VERIFY)
+            .findForUpdateByTokenHashAndTypeWithTenant(sha256Hex(rawToken.trim()), TokenType.EMAIL_VERIFY)
             .orElseThrow(() -> new BadRequestException("Invalid or expired verification link"));
 
         if (!token.isUsable()) {
@@ -182,19 +192,18 @@ public class AuthActionTokenService {
             .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
         if (user.getStatus() == User.Status.INACTIVE) {
-            throw new BadRequestException("Cannot reset password for an inactive account");
+            throw new BadRequestException("Cannot verify email for an inactive account");
         }
 
         user.setEmailVerified(true);
         userRepository.save(user);
 
-        token.setUsedAt(OffsetDateTime.now());
+        OffsetDateTime now = OffsetDateTime.now();
+        token.setUsedAt(now);
         tokenRepository.save(token);
-
-        // SEC-03: revoke all active refresh tokens on password reset to kick out stolen sessions
-        if (refreshTokenService != null) {
-            refreshTokenService.revokeAllForUser(token.getTenant().getId(), user.getId());
-        }
+        tokenRepository.invalidateUnusedTokens(
+            token.getTenant().getId(), user.getId(), TokenType.EMAIL_VERIFY, now
+        );
 
         auditService.record(
             token.getTenant(), user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(),

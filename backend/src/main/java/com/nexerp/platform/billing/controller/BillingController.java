@@ -187,7 +187,7 @@ public class BillingController {
         String paymentId = request.razorpay_payment_id().trim();
         boolean valid = razorpayPaymentService.verifySignature(orderId, paymentId, request.razorpay_signature());
         if (!valid) {
-            billingService.markPaymentAttemptFailed(Provider.RAZORPAY, orderId, false);
+            billingService.markPaymentAttemptFailed(user.tenantId(), Provider.RAZORPAY, orderId, false);
             return ResponseEntity.badRequest().body(Map.of(
                 "verified", false,
                 "message", "Invalid Razorpay payment signature. Payment not verified."
@@ -204,7 +204,7 @@ public class BillingController {
         }
         var payment = paymentOpt.get();
         if (!orderId.equals(payment.orderId())) {
-            billingService.markPaymentAttemptFailed(Provider.RAZORPAY, orderId, false);
+            billingService.markPaymentAttemptFailed(user.tenantId(), Provider.RAZORPAY, orderId, false);
             return ResponseEntity.badRequest().body(Map.of(
                 "verified", false,
                 "message", "Payment does not match the expected order."
@@ -250,12 +250,21 @@ public class BillingController {
         return billingService.cancel(user.tenantId(), user.userId(), httpRequest.getRemoteAddr());
     }
 
+    public ResponseEntity<Map<String, String>> webhook(String provider, String signature, String rawBody) {
+        return webhook(provider, null, signature, null, rawBody);
+    }
+
     @PostMapping("/webhooks/{provider}")
     public ResponseEntity<Map<String, String>> webhook(
         @PathVariable String provider,
-        @RequestHeader(value = SIGNATURE_HEADER, required = false) String signature,
+        @RequestHeader(value = "X-Razorpay-Signature", required = false) String razorpaySignature,
+        @RequestHeader(value = SIGNATURE_HEADER, required = false) String nexerpSignature,
+        @RequestHeader(value = "X-Razorpay-Event-Id", required = false) String razorpayEventId,
         @RequestBody String rawBody
     ) {
+        String signature = (razorpaySignature != null && !razorpaySignature.isBlank())
+            ? razorpaySignature
+            : nexerpSignature;
         verifyWebhookSignature(rawBody, signature);
         WebhookEventRequest event;
         try {
@@ -263,7 +272,15 @@ public class BillingController {
         } catch (Exception ex) {
             throw new UnauthorizedException("Invalid webhook payload");
         }
-        billingService.handleWebhook(provider, event);
+        String dedupEventId = (razorpayEventId != null && !razorpayEventId.isBlank())
+            ? razorpayEventId.trim()
+            : event.referenceId();
+        if (dedupEventId == null || dedupEventId.isBlank()) {
+            throw new UnauthorizedException("Missing webhook event ID for replay protection");
+        }
+        billingService.handleWebhook(provider, new WebhookEventRequest(
+            event.eventType(), event.externalSubscriptionId(), dedupEventId
+        ));
         return ResponseEntity.ok(Map.of("status", "received", "provider", provider));
     }
 

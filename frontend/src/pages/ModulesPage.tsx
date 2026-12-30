@@ -3,7 +3,7 @@ import { Blocks, Check, CreditCard, Lock, Receipt, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatFxDisclosure, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
+import { formatFxDisclosure, formatMoney, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
 import { PaymentCancelledError, openRazorpayCheckout } from '../utils/razorpay';
 import type { TenantSubscriptionSummary } from '../types';
 
@@ -492,7 +492,7 @@ export function ModulesPage() {
                     <td className="px-5 py-2.5 text-[#4B5056]">{inv.description}</td>
                     <td className="px-5 py-2.5 font-mono text-[#6B7076]">{inv.provider}</td>
                     <td className="px-5 py-2.5 text-right font-mono font-medium text-[#111315]">
-                      {formatUsdInCurrency(inv.amount, inv.currency)}
+                      {formatMoney(inv.amount, inv.currency)}
                     </td>
                     <td className="px-5 py-2.5">
                       <span

@@ -57,7 +57,7 @@ class AuthActionTokenServiceTest {
             tenant, user.getId(), TokenType.PASSWORD_RESET,
             AuthActionTokenService.sha256Hex(raw), OffsetDateTime.now().plusMinutes(15)
         );
-        when(tokenRepository.findByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.PASSWORD_RESET))
+        when(tokenRepository.findForUpdateByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.PASSWORD_RESET))
             .thenReturn(Optional.of(token));
         when(userRepository.findByTenant_IdAndId(tenant.getId(), user.getId())).thenReturn(Optional.of(user));
         when(passwordEncoder.encode("NewPass@123")).thenReturn("new-bcrypt-hash");
@@ -78,7 +78,7 @@ class AuthActionTokenServiceTest {
             tenant, user.getId(), TokenType.PASSWORD_RESET,
             AuthActionTokenService.sha256Hex(raw), OffsetDateTime.now().minusMinutes(1)
         );
-        when(tokenRepository.findByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.PASSWORD_RESET))
+        when(tokenRepository.findForUpdateByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.PASSWORD_RESET))
             .thenReturn(Optional.of(token));
 
         assertThrows(BadRequestException.class, () -> service.resetPassword(raw, "NewPass@123", "127.0.0.1"));
@@ -92,14 +92,17 @@ class AuthActionTokenServiceTest {
             tenant, user.getId(), TokenType.EMAIL_VERIFY,
             AuthActionTokenService.sha256Hex(raw), OffsetDateTime.now().plusHours(2)
         );
-        when(tokenRepository.findByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.EMAIL_VERIFY))
+        when(tokenRepository.findForUpdateByTokenHashAndTypeWithTenant(token.getTokenHash(), TokenType.EMAIL_VERIFY))
             .thenReturn(Optional.of(token));
         when(userRepository.findByTenant_IdAndId(tenant.getId(), user.getId())).thenReturn(Optional.of(user));
+        RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+        service.setRefreshTokenService(refreshTokenService);
 
         service.verifyEmail(raw, "127.0.0.1");
 
         assertTrue(user.isEmailVerified());
         assertNotNull(token.getUsedAt());
+        verifyNoInteractions(refreshTokenService);
     }
 
     private static void setId(Object target, UUID id) throws Exception {

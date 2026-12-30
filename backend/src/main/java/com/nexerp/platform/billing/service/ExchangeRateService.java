@@ -32,6 +32,9 @@ public class ExchangeRateService {
     private static final Logger log = LoggerFactory.getLogger(ExchangeRateService.class);
     private static final String DEFAULT_API_URL = "https://api.frankfurter.dev/v2/rates?base=USD&quotes=INR,EUR,GBP";
     private static final Duration CACHE_TTL = Duration.ofHours(6);
+    private static final Duration FAILURE_BACKOFF = Duration.ofMinutes(5);
+    private static final java.util.Set<String> ALLOWED_HOSTS = java.util.Set.of("api.frankfurter.dev", "api.frankfurter.app");
+    private static final java.util.Set<String> ALLOWED_QUOTES = java.util.Set.of("INR", "EUR", "GBP");
 
     private static final Map<String, BigDecimal> FALLBACK_RATES = Map.of(
         "USD", BigDecimal.ONE,
@@ -52,6 +55,7 @@ public class ExchangeRateService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    private volatile Instant lastAttemptAt = Instant.EPOCH;
     private volatile RateSnapshot cached = new RateSnapshot(
         "USD",
         FALLBACK_RATES,
@@ -64,14 +68,35 @@ public class ExchangeRateService {
         @Value("${nexerp.billing.fx-api-url:" + DEFAULT_API_URL + "}") String apiUrl,
         ObjectMapper objectMapper
     ) {
-        this.apiUrl = (apiUrl == null || apiUrl.isBlank()) ? DEFAULT_API_URL : apiUrl.trim();
+        this.apiUrl = validateApiUrl(apiUrl);
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
+    private static String validateApiUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_API_URL;
+        }
+        try {
+            URI uri = URI.create(raw.trim());
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !ALLOWED_HOSTS.contains(host)) {
+                log.warn("Rejected non-allowlisted fx-api-url; falling back to default Frankfurter endpoint");
+                return DEFAULT_API_URL;
+            }
+            return uri.toString();
+        } catch (Exception ex) {
+            return DEFAULT_API_URL;
+        }
+    }
+
     public RateSnapshot getSnapshot() {
         RateSnapshot current = cached;
-        if (Duration.between(current.fetchedAt(), Instant.now()).compareTo(CACHE_TTL) < 0) {
+        Instant now = Instant.now();
+        if (Duration.between(current.fetchedAt(), now).compareTo(CACHE_TTL) < 0) {
+            return current;
+        }
+        if (Duration.between(lastAttemptAt, now).compareTo(FAILURE_BACKOFF) < 0) {
             return current;
         }
         return refreshIfStale();
@@ -94,9 +119,14 @@ public class ExchangeRateService {
 
     private synchronized RateSnapshot refreshIfStale() {
         RateSnapshot current = cached;
-        if (Duration.between(current.fetchedAt(), Instant.now()).compareTo(CACHE_TTL) < 0) {
+        Instant now = Instant.now();
+        if (Duration.between(current.fetchedAt(), now).compareTo(CACHE_TTL) < 0) {
             return current;
         }
+        if (Duration.between(lastAttemptAt, now).compareTo(FAILURE_BACKOFF) < 0) {
+            return current;
+        }
+        lastAttemptAt = now;
         try {
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(apiUrl))
@@ -137,23 +167,32 @@ public class ExchangeRateService {
 
             if (root.isArray()) {
                 for (JsonNode entry : root) {
+                    if (entry.hasNonNull("base") && !"USD".equals(normalize(entry.get("base").asText()))) {
+                        continue;
+                    }
                     if (entry.hasNonNull("quote") && entry.hasNonNull("rate")) {
                         String code = normalize(entry.get("quote").asText());
-                        BigDecimal rate = new BigDecimal(entry.get("rate").asText());
-                        if (rate.compareTo(BigDecimal.ZERO) > 0) {
-                            rates.put(code, rate);
+                        if (!ALLOWED_QUOTES.contains(code)) {
+                            continue;
                         }
-                        if (asOfDate == null && entry.hasNonNull("date")) {
-                            asOfDate = entry.get("date").asText();
+                        BigDecimal rate = new BigDecimal(entry.get("rate").asText());
+                        if (isSaneRate(code, rate)) {
+                            rates.put(code, rate);
+                            if (entry.hasNonNull("date")) {
+                                asOfDate = entry.get("date").asText();
+                            }
                         }
                     }
                 }
             } else if (root.has("rates") && root.get("rates").isObject()) {
+                if (root.hasNonNull("base") && !"USD".equals(normalize(root.get("base").asText()))) {
+                    return null;
+                }
                 JsonNode ratesNode = root.get("rates");
-                for (String code : new String[]{"INR", "EUR", "GBP"}) {
+                for (String code : ALLOWED_QUOTES) {
                     if (ratesNode.hasNonNull(code)) {
                         BigDecimal rate = new BigDecimal(ratesNode.get(code).asText());
-                        if (rate.compareTo(BigDecimal.ZERO) > 0) {
+                        if (isSaneRate(code, rate)) {
                             rates.put(code, rate);
                         }
                     }
@@ -171,6 +210,17 @@ public class ExchangeRateService {
             log.warn("Failed to parse Frankfurter FX response: {}", ex.getMessage());
             return null;
         }
+    }
+
+    private static boolean isSaneRate(String code, BigDecimal rate) {
+        if (rate == null || rate.compareTo(BigDecimal.ZERO) <= 0) {
+            return false;
+        }
+        return switch (code) {
+            case "INR" -> rate.compareTo(new BigDecimal("20")) >= 0 && rate.compareTo(new BigDecimal("300")) <= 0;
+            case "EUR", "GBP" -> rate.compareTo(new BigDecimal("0.20")) >= 0 && rate.compareTo(new BigDecimal("5.00")) <= 0;
+            default -> false;
+        };
     }
 
     private static String normalize(String currency) {

@@ -109,9 +109,7 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public InvoiceResponse get(UUID tenantId, UUID invoiceId) {
-        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
-        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
+        Invoice invoice = requireInvoice(tenantId, invoiceId);
         List<Payment> payments = paymentRepository.findAllByTenant_IdAndInvoice_IdOrderByPaidAtDesc(tenantId, invoiceId);
         return InvoiceResponse.from(invoice, payments);
     }
@@ -305,9 +303,7 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public String renderPrintableHtml(UUID tenantId, UUID invoiceId) {
-        // Lock invoice row (PESSIMISTIC_WRITE) to prevent concurrent overpayment races (FIN-08)
-        Invoice invoice = invoiceRepository.findForUpdateByTenantIdAndId(tenantId, invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
+        Invoice invoice = requireInvoice(tenantId, invoiceId);
         List<SalesOrderItem> items = itemRepository.findAllByTenant_IdAndSalesOrder_Id(
             tenantId, invoice.getSalesOrder().getId()
         );

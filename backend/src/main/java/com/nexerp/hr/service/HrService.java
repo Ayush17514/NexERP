@@ -140,6 +140,9 @@ public class HrService {
         }
         HrEmployee emp = employeeRepository.findByTenant_IdAndId(tenantId, req.employeeId())
             .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+        if (emp.getStatus() == HrEmployee.Status.EXITED) {
+            throw new BadRequestException("Cannot submit leave request for an EXITED employee");
+        }
         Tenant tenant = requireTenant(tenantId);
         HrLeaveRequest saved = leaveRepository.save(new HrLeaveRequest(
             tenant, emp, req.leaveType(), req.startDate(), req.endDate(), req.reason().trim()

@@ -111,7 +111,7 @@ class BillingServiceTest {
         when(invoiceRepository.findAllByTenant_IdOrderByIssuedAtDesc(tenantId)).thenReturn(List.of(bill));
 
         SubscriptionDetailsResponse res = billingService.settleVerifiedRazorpayOrder(
-            tenantId, userId, "order_ok", "pay_ok", "127.0.0.1"
+            tenantId, userId, "order_ok", "pay_ok", 1900L, "USD", "127.0.0.1"
         );
 
         assertEquals(Status.ACTIVE, res.status());
@@ -159,7 +159,7 @@ class BillingServiceTest {
             .thenReturn(Optional.of(tx));
 
         assertThrows(UnauthorizedException.class, () -> billingService.settleVerifiedRazorpayOrder(
-            tenantId, userId, "order_other", "pay_123", "127.0.0.1"
+            tenantId, userId, "order_other", "pay_123", 161500L, "INR", "127.0.0.1"
         ));
     }
 

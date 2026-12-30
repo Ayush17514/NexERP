@@ -347,7 +347,17 @@ public class AccountingService {
             "INVOICE", invoice.getId().toString(), actorUserId
         ));
         lineRepository.save(new JournalLine(tenant, je, ar.get(), invoice.getTotalAmount(), BigDecimal.ZERO, "AR - " + invoice.getInvoiceNumber()));
-        lineRepository.save(new JournalLine(tenant, je, revenue.get(), BigDecimal.ZERO, invoice.getTotalAmount(), "Revenue - " + invoice.getInvoiceNumber()));
+        BigDecimal tax = invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO;
+        Optional<GlAccount> taxPayable = tax.compareTo(BigDecimal.ZERO) > 0
+            ? accountRepository.findByTenant_IdAndCodeIgnoreCase(tenantId, "2100")
+            : Optional.empty();
+        if (taxPayable.isPresent()) {
+            BigDecimal netRevenue = invoice.getTotalAmount().subtract(tax);
+            lineRepository.save(new JournalLine(tenant, je, revenue.get(), BigDecimal.ZERO, netRevenue, "Revenue - " + invoice.getInvoiceNumber()));
+            lineRepository.save(new JournalLine(tenant, je, taxPayable.get(), BigDecimal.ZERO, tax, "Sales Tax - " + invoice.getInvoiceNumber()));
+        } else {
+            lineRepository.save(new JournalLine(tenant, je, revenue.get(), BigDecimal.ZERO, invoice.getTotalAmount(), "Revenue - " + invoice.getInvoiceNumber()));
+        }
     }
 
     @Transactional

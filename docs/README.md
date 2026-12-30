@@ -12,11 +12,11 @@ Welcome to the central engineering, product, security, and operations documentat
 
 | Role | Start Here | Key Next Docs |
 |---|---|---|
-| **Product / Stakeholders** | [Product Overview](product/product-overview.md) | [Feature Catalog](product/feature-catalog.md) · [Modules Overview](product/modules-overview.md) · [Production Readiness](quality/production-readiness-assessment.md) |
+| **Product / Stakeholders** | [Product Overview](product/product-overview.md) | [Feature Catalog](product/feature-catalog.md) · [Modules Overview](product/modules-overview.md) |
 | **Backend Engineers** | [Backend Architecture](architecture/backend-architecture.md) | [API Endpoint Reference](api/endpoint-reference.md) · [Database Schema](database/schema-reference.md) · [Development Workflow](development/development-workflow.md) |
 | **Frontend Engineers** | [Frontend Architecture](architecture/frontend-architecture.md) | [Project Structure](technical/project-structure.md) · [Auth & Authorization](architecture/authentication-and-authorization.md) · [Environment & Local Dev](deployment/environment-configuration.md) |
-| **Security & Compliance** | [Security Overview & Threat Model](security/security-overview.md) | [Security Limitations](security/security-limitations.md) · [Multi-Tenancy Design](architecture/multi-tenancy-design.md) · [Legal Review Report](quality/legal-documentation-audit.md) |
-| **DevOps / Operations** | [System Architecture](architecture/system-architecture.md) | [Environment Configuration](deployment/environment-configuration.md) · [Production Deployment & Ops](deployment/production-deployment.md) · [Production Readiness](quality/production-readiness-assessment.md) |
+| **Security & Compliance** | [Security Overview & Threat Model](security/security-overview.md) | [Multi-Tenancy Design](architecture/multi-tenancy-design.md) |
+| **DevOps / Operations** | [System Architecture](architecture/system-architecture.md) | [Environment Configuration](deployment/environment-configuration.md) · [Production Deployment & Ops](deployment/production-deployment.md) |
 
 ---
 
@@ -53,7 +53,6 @@ Welcome to the central engineering, product, security, and operations documentat
 
 ### Security (`docs/security/`)
 - [Security Overview & Threat Model](security/security-overview.md) — Defense-in-depth controls and risk matrix covering multi-tenancy, auth, billing, APIs, and webhooks.
-- [Secrets Management & Limitations](security/security-limitations.md) — Safe env handling, verified limitations, and remediation items.
 
 ### Deployment & Operations (`docs/deployment/`)
 - [Local Development & Env Config](deployment/environment-configuration.md) — Windows setup, Docker Compose, Maven, Vite, and complete env var matrix (no secret values).
@@ -61,11 +60,6 @@ Welcome to the central engineering, product, security, and operations documentat
 
 ### Development (`docs/development/`)
 - [Development Workflow](development/development-workflow.md) — Adding a module, adding an endpoint, DB migrations, and quality gates.
-
-### Quality & Readiness (`docs/quality/`)
-- [Production Readiness Assessment](quality/production-readiness-assessment.md) — Evidence-based `PASS`/`PARTIAL`/`FAIL`/`NOT VERIFIED` scorecard and P0–P3 roadmap.
-- [Legal & Website Documentation Audit](quality/legal-documentation-audit.md) — Implementation vs. `/terms`, `/privacy`, `/refund` claim matrix.
-- [Known Limitations & Technical Debt](quality/known-limitations.md) — Verified code gaps, missing tests, and prioritized fixes.
 
 ### Reference (`docs/reference/`)
 - [Glossary & Changelog](reference/glossary.md) — Domain terminology, status definitions, and documentation changelog.
@@ -84,4 +78,4 @@ Every claim in this documentation suite uses these definitions:
 | **Planned / Not Implemented** | Not present in current source code or configuration. |
 | **Requires Confirmation** | Depends on external hosting settings, business decisions, or legal review. |
 
-> **Important Note:** Documentation completeness does **not** imply NexERP is ready for unrestricted commercial production or legally certified. See [Production Readiness Assessment](quality/production-readiness-assessment.md) and [Legal & Website Documentation Audit](quality/legal-documentation-audit.md).
+> **Important Note:** Documentation completeness does **not** imply NexERP is ready for unrestricted commercial production or legally certified.

@@ -1,5 +1,6 @@
 package com.nexerp.platform.tenant.service;
 
+import com.nexerp.common.exception.BadRequestException;
 import com.nexerp.common.exception.ConflictException;
 import com.nexerp.platform.access.entity.Role;
 import com.nexerp.platform.access.entity.UserRole;
@@ -82,6 +83,10 @@ public class TenantRegistrationService {
         String normalizedSlug = request.organizationSlug().trim().toLowerCase(Locale.ROOT);
         String normalizedEmail = request.ownerEmail().trim().toLowerCase(Locale.ROOT);
 
+        if (Boolean.FALSE.equals(request.consentAccepted())) {
+            throw new BadRequestException("You must accept the Terms of Service, Privacy Policy, and Refund Policy to register");
+        }
+
         if (tenantRepository.existsBySlug(normalizedSlug)) {
             throw new ConflictException(
                 "Organization slug '" + normalizedSlug + "' is already taken"
@@ -133,14 +138,31 @@ public class TenantRegistrationService {
         // 4. Assign OWNER role
         userRoleRepository.save(new UserRole(owner, ownerRole));
 
-        // 5. Audit log
+        // 5. Audit log (persists optional onboarding metadata & policy consent evidence — HIGH-12/HIGH-13)
+        StringBuilder details = new StringBuilder("Registered organization '")
+            .append(tenant.getSlug())
+            .append("' with owner ")
+            .append(owner.getEmail());
+        if (request.industry() != null && !request.industry().isBlank()) {
+            details.append(" | industry=").append(request.industry().trim());
+        }
+        if (request.gstin() != null && !request.gstin().isBlank()) {
+            details.append(" | gstin=").append(request.gstin().trim().toUpperCase(Locale.ROOT));
+        }
+        if (request.city() != null && !request.city().isBlank()) {
+            details.append(" | city=").append(request.city().trim());
+        }
+        if (Boolean.TRUE.equals(request.consentAccepted())) {
+            details.append(" | consentAccepted=true | policyVersion=")
+                .append(request.policyVersion() == null || request.policyVersion().isBlank() ? "2026-12-27" : request.policyVersion().trim());
+        }
         auditService.record(
             tenant,
             owner.getId(),
             "TENANT_REGISTERED",
             "TENANT",
             tenant.getId().toString(),
-            "Registered organization '" + tenant.getSlug() + "' with owner " + owner.getEmail(),
+            details.toString(),
             ipAddress
         );
 

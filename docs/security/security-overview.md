@@ -17,8 +17,8 @@
 | **Cross-tenant data access** | All JPA repositories | `TenantContext` + `tenant_id` scoping + `finally { clear() }` | No PostgreSQL RLS policies; `PlatformPersistenceTest` needs live DB | Add Testcontainers cross-tenant suite + evaluate RLS (**P1**) |
 | **Privilege escalation / module bypass** | `ModuleAccessInterceptor`, `@PreAuthorize` | Path normalization + live subscription check + fail-closed `provisionModules` | Verify every new controller carries `@PreAuthorize` | Automated endpoint-security audit test (**P1**) |
 | **Credential compromise** | `.env`, Render, Supabase | Secrets excluded by `.gitignore` | Prior test DB password / Cashfree / Razorpay test secrets pasted in chat | **Rotate all previously shared keys** (**P0**) |
-| **Outbound webhook spoofing** | `WebhookDispatcherService.java` | HMAC-SHA256 header | **Uses `endpoint.getSecretPrefix()` as HMAC key** | Store encrypted/full signing secret and sign with full key (**P1**) |
-| **Payment tampering / double credit** | `BillingController`, `BillingService` | `SELECT ... FOR UPDATE`, `UNIQUE (provider, external_order_id)`, HMAC / gateway API verify | Razorpay `verify-payment` reads `billingCycle` from request body | Store `billingCycle` in `payment_transactions` or fetch Razorpay order `notes` (**P1**) |
+| **Outbound webhook spoofing** | `WebhookDispatcherService.java` | AES-256-GCM encrypted secret + `X-NexERP-Timestamp` HMAC-SHA256 | Requires `NEXERP_WEBHOOK_ENCRYPTION_KEY` set in production | Configure master key in Render |
+| **Payment tampering / double credit** | `BillingController`, `BillingService` | `SELECT ... FOR UPDATE`, `UNIQUE (provider, external_order_id)`, Razorpay API capture check + webhook dedup | Webhook secret configured via env var | Set `NEXERP_BILLING_WEBHOOK_SECRET` in production |
 | **JWT theft via XSS** | Browser storage | CSP header, React escaping | Tokens in `localStorage` | Consider `HttpOnly; Secure; SameSite=Lax` cookies (**P2**) |
 | **Webhook SSRF DNS rebinding** | `WebhookDispatcherService` | `InetAddress.getByName` check | TOCTOU between check and `sendAsync` | Validate resolved IP at connection time / restrict to HTTPS only (**P2**) |
 | **Missing email verification UI** | `EmailService` | Single-use SHA-256 token backend | `/verify-email` route missing in `App.tsx` | Add `VerifyEmailPage.tsx` route (**P2**) |
@@ -28,4 +28,3 @@
 
 ## Related Documentation
 - [Multi-Tenancy Design](../architecture/multi-tenancy-design.md)
-- [Production Readiness Assessment](../quality/production-readiness-assessment.md)

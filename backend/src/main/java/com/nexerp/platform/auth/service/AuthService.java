@@ -27,6 +27,8 @@ public class AuthService {
 
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final long LOCKOUT_MINUTES = 15;
+    private static final String DUMMY_BCRYPT_HASH =
+        "$2a$10$7EqJtq98hPqEX7fNZaFWoOHi7mN2R0mP4dG2L5b8x9z1q2w3e4r5t";
 
     private final TenantRepository tenantRepository;
     private final UserRepository userRepository;
@@ -71,15 +73,17 @@ public class AuthService {
         String normalizedSlug = request.tenantSlug().trim().toLowerCase(Locale.ROOT);
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
 
-        Tenant tenant = tenantRepository.findBySlug(normalizedSlug)
-            .orElseThrow(() -> new UnauthorizedException("Invalid organization, email, or password"));
-
-        if (tenant.getStatus() != Tenant.Status.ACTIVE) {
-            throw new UnauthorizedException("Organization is not active");
+        Tenant tenant = tenantRepository.findBySlug(normalizedSlug).orElse(null);
+        if (tenant == null || tenant.getStatus() != Tenant.Status.ACTIVE) {
+            passwordEncoder.matches(request.password(), DUMMY_BCRYPT_HASH);
+            throw new UnauthorizedException("Invalid organization, email, or password");
         }
 
-        User user = userRepository.findByTenant_IdAndEmailIgnoreCase(tenant.getId(), normalizedEmail)
-            .orElseThrow(() -> new UnauthorizedException("Invalid organization, email, or password"));
+        User user = userRepository.findByTenant_IdAndEmailIgnoreCase(tenant.getId(), normalizedEmail).orElse(null);
+        if (user == null) {
+            passwordEncoder.matches(request.password(), DUMMY_BCRYPT_HASH);
+            throw new UnauthorizedException("Invalid organization, email, or password");
+        }
 
         if (user.getStatus() == User.Status.LOCKED
             && user.getLockedAt() != null
@@ -91,6 +95,7 @@ public class AuthService {
         }
 
         if (user.getStatus() != User.Status.ACTIVE) {
+            passwordEncoder.matches(request.password(), DUMMY_BCRYPT_HASH);
             auditService.record(
                 tenant, user.getId(), "AUTH_LOGIN_BLOCKED", "USER", user.getId().toString(),
                 "Login blocked for user status " + user.getStatus(), ipAddress
@@ -133,7 +138,7 @@ public class AuthService {
         return response;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public AuthResponse refresh(String rawRefreshToken, String ipAddress) {
         if (refreshTokenService == null) {
             throw new UnauthorizedException("Refresh tokens are not configured");

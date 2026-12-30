@@ -13,7 +13,7 @@
 ## Security Controls on Integrations
 - **SSRF Guard (`WebhookDispatcherService.isSafePublicUrl`):** Blocks `localhost`, `.local`, loopback, link-local, site-local (`RFC 1918`), any-local, and multicast addresses.
 - **Webhook Ingress Verification (`BillingController.verifyWebhookSignature`):** Requires `NEXERP_BILLING_WEBHOOK_SECRET` and validates `X-NexERP-Signature` via constant-time HMAC-SHA256 compare (fails closed if secret is empty).
-- **Verified Gap:** In `WebhookDispatcherService.dispatch()` (line 45), the outbound signature currently passes `endpoint.getSecretPrefix()` as the HMAC key instead of the full secret. This is documented in [Known Limitations](../quality/known-limitations.md) and [Security Limitations](../security/security-limitations.md).
+- **Outbound Webhook Signing (`WebhookDispatcherService.dispatch`):** Signs `<timestamp>.<payload>` using the endpoint's AES-256-GCM encrypted signing secret decrypted only at dispatch time via `NEXERP_WEBHOOK_ENCRYPTION_KEY`. Includes `X-NexERP-Timestamp` for replay protection.
 
 ---
 

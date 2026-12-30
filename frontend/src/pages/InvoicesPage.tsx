@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Printer, X } from 'lucide-react';
 import { apiFetchText, apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -24,6 +24,8 @@ export function InvoicesPage() {
   const [method, setMethod] = useState('BANK_TRANSFER');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const load = async () => {
     try {
@@ -86,10 +88,7 @@ export function InvoicesPage() {
   const openPrintable = async (id: string) => {
     try {
       const html = await apiFetchText(`/api/v1/invoices/${id}/document`);
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      setPrintHtml(html);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to open invoice document');
     }
@@ -233,6 +232,49 @@ export function InvoicesPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {printHtml && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onClick={(e) => { if (e.target === e.currentTarget) setPrintHtml(null); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Invoice Print Preview"
+            className="flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-[#D4D0C7] bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E2DC] px-4 py-3">
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#0F4C3A]">
+                Invoice Print Preview (Sandboxed)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => iframeRef.current?.contentWindow?.print()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F4C3A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B3A2C]"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={() => setPrintHtml(null)}
+                  className="rounded p-1 text-[#6B7076] hover:bg-[#F3F1EC] hover:text-[#111315]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              ref={iframeRef}
+              title="Invoice Document"
+              sandbox="allow-modals"
+              srcDoc={printHtml}
+              className="h-full w-full flex-1 border-0 bg-white"
+            />
+          </div>
         </div>
       )}
     </div>

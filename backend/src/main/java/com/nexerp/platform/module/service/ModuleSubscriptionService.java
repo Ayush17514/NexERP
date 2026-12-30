@@ -145,40 +145,44 @@ public class ModuleSubscriptionService {
             .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
 
         if (enabled) {
-            // Fail-closed: require valid trial or active subscription to enable paid modules
-            if (!module.isCore() && module.getMonthlyPrice().compareTo(BigDecimal.ZERO) > 0
-                && tenantSubscriptionRepository != null) {
-                var subOpt = tenantSubscriptionRepository.findByTenant_Id(tenantId);
-                boolean entitled = subOpt
-                    .map(sub -> sub.isEntitled(OffsetDateTime.now()))
-                    .orElse(false);
-                if (!entitled) {
-                    throw new ForbiddenException(
-                        "An active subscription or valid trial is required to enable paid module '" + module.getName() + "'."
-                    );
-                }
-                // Close FIN-02 free-ride loophole: on an ACTIVE paid plan, newly added paid modules
-                // cannot be activated for free mid-cycle and then disabled before renewal.
-                var sub = subOpt.get();
-                boolean isAlreadyActivePaid = sub.getStatus() == com.nexerp.platform.billing.entity.TenantSubscription.Status.ACTIVE
-                    && sub.getCurrentPeriodEnd() != null
-                    && sub.getCurrentPeriodEnd().isAfter(OffsetDateTime.now());
-                boolean alreadyActive = tenantModuleRepository.findByTenant_IdAndModuleCode(tenantId, code)
-                    .map(tm -> tm.getStatus() == TenantModule.Status.ACTIVE)
-                    .orElse(false);
-                if (isAlreadyActivePaid && !alreadyActive) {
-                    throw new ForbiddenException(
-                        "Your plan is already paid for the current cycle. Mid-cycle paid module additions ('"
-                            + module.getName() + "') require an upgrade payment first."
-                    );
-                }
-            }
-            // Automatically enable prerequisite modules
+            // Automatically resolve prerequisite modules first, then validate ALL of them (HIGH-10)
             List<ErpModule> catalog = erpModuleRepository.findAllByOrderBySortOrderAsc();
             Map<String, ErpModule> byCode = catalog.stream()
                 .collect(Collectors.toMap(ErpModule::getCode, m -> m));
             Set<String> toEnable = new LinkedHashSet<>();
             addWithDependencies(module, byCode, toEnable);
+
+            if (tenantSubscriptionRepository != null) {
+                var subOpt = tenantSubscriptionRepository.findByTenant_Id(tenantId);
+                for (String c : toEnable) {
+                    ErpModule target = byCode.get(c);
+                    if (target == null || target.isCore() || target.getMonthlyPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                        continue;
+                    }
+                    boolean entitled = subOpt
+                        .map(sub -> sub.isEntitled(OffsetDateTime.now()))
+                        .orElse(false);
+                    if (!entitled) {
+                        throw new ForbiddenException(
+                            "An active subscription or valid trial is required to enable paid module '" + target.getName() + "'."
+                        );
+                    }
+                    // Close FIN-02 / HIGH-10 free-ride loophole for both requested module AND prerequisites
+                    var sub = subOpt.get();
+                    boolean isAlreadyActivePaid = sub.getStatus() == com.nexerp.platform.billing.entity.TenantSubscription.Status.ACTIVE
+                        && sub.getCurrentPeriodEnd() != null
+                        && sub.getCurrentPeriodEnd().isAfter(OffsetDateTime.now());
+                    boolean alreadyActive = tenantModuleRepository.findByTenant_IdAndModuleCode(tenantId, c)
+                        .map(tm -> tm.getStatus() == TenantModule.Status.ACTIVE)
+                        .orElse(false);
+                    if (isAlreadyActivePaid && !alreadyActive) {
+                        throw new ForbiddenException(
+                            "Your plan is already paid for the current cycle. Mid-cycle paid module additions ('"
+                                + target.getName() + "') require an upgrade payment first."
+                        );
+                    }
+                }
+            }
             for (String c : toEnable) {
                 enableSingle(tenant, byCode.get(c));
             }

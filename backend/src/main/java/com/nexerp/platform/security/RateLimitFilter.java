@@ -112,7 +112,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri == null || uri.isEmpty()) {
             return "/";
         }
-        String cleaned = uri.replaceAll(";[^/]*", "").replaceAll("/+", "/").toLowerCase();
+        String decoded;
+        try {
+            decoded = java.net.URLDecoder.decode(uri, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException ex) {
+            decoded = uri;
+        }
+        String cleaned = decoded.replaceAll(";[^/]*", "").replaceAll("/+", "/").toLowerCase(java.util.Locale.ROOT);
         if (cleaned.length() > 1 && cleaned.endsWith("/")) {
             cleaned = cleaned.substring(0, cleaned.length() - 1);
         }

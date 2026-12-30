@@ -30,6 +30,12 @@ public class WebhookDispatcherService {
 
     private final WebhookEndpointRepository webhookRepository;
     private final HttpClient httpClient;
+    private WebhookSecretCipher webhookSecretCipher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWebhookSecretCipher(WebhookSecretCipher webhookSecretCipher) {
+        this.webhookSecretCipher = webhookSecretCipher;
+    }
 
     public WebhookDispatcherService(WebhookEndpointRepository webhookRepository) {
         this.webhookRepository = webhookRepository;
@@ -43,7 +49,16 @@ public class WebhookDispatcherService {
             .findAllByTenant_IdAndEventTypeIgnoreCaseAndActiveTrue(tenantId, eventType);
         int sent = 0;
         for (WebhookEndpoint endpoint : targets) {
-            if (postSigned(endpoint.getTargetUrl(), eventType, jsonPayload, endpoint.getSecretPrefix())) {
+            // CRIT-06: NEVER sign with public secretPrefix — decrypt AES-256-GCM secret or skip safely
+            String signingKey = (webhookSecretCipher != null && endpoint.getSecretEncrypted() != null)
+                ? webhookSecretCipher.decrypt(endpoint.getSecretEncrypted()).orElse(null)
+                : null;
+            if (signingKey == null) {
+                log.warn("Skipping webhook '{}' ({}): encrypted signing secret missing or NEXERP_WEBHOOK_ENCRYPTION_KEY unset",
+                    endpoint.getName(), endpoint.getId());
+                continue;
+            }
+            if (postSigned(endpoint.getTargetUrl(), eventType, jsonPayload, signingKey)) {
                 sent++;
             }
         }
@@ -55,13 +70,19 @@ public class WebhookDispatcherService {
             log.warn("Blocked unsafe webhook target URL (SSRF guard): {}", url);
             return false;
         }
+        if (signingKey == null || signingKey.isBlank()) {
+            log.warn("Blocked unsigned webhook dispatch for {}", url);
+            return false;
+        }
         try {
-            String signature = hmacSha256(jsonPayload, signingKey);
+            String timestamp = String.valueOf(java.time.Instant.now().getEpochSecond());
+            String signature = hmacSha256(timestamp + "." + jsonPayload, signingKey);
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .header("X-NexERP-Event", eventType)
+                .header("X-NexERP-Timestamp", timestamp)
                 .header("X-NexERP-Signature", signature)
                 .POST(HttpRequest.BodyPublishers.ofString(jsonPayload, StandardCharsets.UTF_8))
                 .build();
@@ -119,11 +140,15 @@ public class WebhookDispatcherService {
         if (bytes.length == 4) {
             int b0 = bytes[0] & 0xFF;
             int b1 = bytes[1] & 0xFF;
-            // 0.0.0.0/8, CGNAT 100.64.0.0/10, 192.0.0.0/24, 198.18.0.0/15
-            if (b0 == 0) return true;
+            int b2 = bytes[2] & 0xFF;
+            // 0.0.0.0/8, CGNAT 100.64.0.0/10, 192.0.0.0/24, TEST-NET-1 192.0.2.0/24,
+            // 198.18.0.0/15, TEST-NET-2 198.51.100.0/24, TEST-NET-3 203.0.113.0/24, 240.0.0.0/4
+            if (b0 == 0 || b0 >= 240) return true;
             if (b0 == 100 && b1 >= 64 && b1 <= 127) return true;
-            if (b0 == 192 && b1 == 0 && (bytes[2] & 0xFF) == 0) return true;
+            if (b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2)) return true;
             if (b0 == 198 && (b1 == 18 || b1 == 19)) return true;
+            if (b0 == 198 && b1 == 51 && b2 == 100) return true;
+            if (b0 == 203 && b1 == 0 && b2 == 113) return true;
         } else if (bytes.length == 16) {
             // IPv6 Unique Local Address fc00::/7
             int first = bytes[0] & 0xFE;

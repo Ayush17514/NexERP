@@ -30,7 +30,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nexerp}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       NEXERP_DB_PASSWORD: ${POSTGRES_PASSWORD:-nexerp_local}
-      NEXERP_JWT_SECRET: ${NEXERP_JWT_SECRET:-nexerp-dev-only-jwt-secret-change-in-production-2026-minimum-32-bytes}
+      NEXERP_JWT_SECRET: ${NEXERP_JWT_SECRET:?Set NEXERP_JWT_SECRET in your .env file (minimum 32 bytes)}
     ports:
       - "8080:8080"
 

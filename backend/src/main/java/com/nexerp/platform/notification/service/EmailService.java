@@ -79,13 +79,13 @@ public class EmailService {
         httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
             .thenAccept(res -> {
                 if (res.statusCode() >= 300) {
-                    log.error("Resend email delivery failed ({}): {}", res.statusCode(), res.body());
+                    log.error("Resend email delivery failed (status={})", res.statusCode());
                 } else {
-                    log.info("Sent email '{}' to {}", subject, toEmail);
+                    log.info("Email delivery succeeded (status={})", res.statusCode());
                 }
             })
             .exceptionally(ex -> {
-                log.error("Resend email request error: {}", ex.getMessage());
+                log.error("Resend email request error: {}", ex.getClass().getSimpleName());
                 return null;
             });
     }
@@ -95,6 +95,24 @@ public class EmailService {
     }
 
     private static String jsonEscape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 }

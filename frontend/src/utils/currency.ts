@@ -20,6 +20,8 @@ let currentMeta: ExchangeRateMeta = {
 };
 
 let fetchPromise: Promise<ExchangeRateMeta> | null = null;
+let lastFetchedMs = 0;
+const CLIENT_FX_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export const USD_EXCHANGE_RATES: Record<string, number> = currentMeta.rates;
 
@@ -39,7 +41,7 @@ export function getExchangeRateMeta(): ExchangeRateMeta {
  * display and charge the exact same rate.
  */
 export function loadLiveExchangeRates(): Promise<ExchangeRateMeta> {
-  if (currentMeta.source === 'frankfurter') {
+  if (currentMeta.source === 'frankfurter' && Date.now() - lastFetchedMs < CLIENT_FX_TTL_MS) {
     return Promise.resolve(currentMeta);
   }
   if (!fetchPromise) {
@@ -53,6 +55,7 @@ export function loadLiveExchangeRates(): Promise<ExchangeRateMeta> {
             asOfDate: data.asOfDate || '',
             source: data.source === 'frankfurter' ? 'frankfurter' : 'fallback',
           };
+          lastFetchedMs = Date.now();
           Object.assign(USD_EXCHANGE_RATES, currentMeta.rates);
         }
         return currentMeta;

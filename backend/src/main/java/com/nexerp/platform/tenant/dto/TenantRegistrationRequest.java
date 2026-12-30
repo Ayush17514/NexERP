@@ -43,7 +43,24 @@ public record TenantRegistrationRequest(
     List<String> selectedModules,
 
     @Pattern(regexp = "^(USD|INR|EUR|GBP)$", message = "Currency must be USD, INR, EUR, or GBP")
-    String currency
+    String currency,
+
+    @Size(max = 100, message = "Industry must not exceed 100 characters")
+    String industry,
+
+    @Size(max = 30, message = "Tax ID / GSTIN must not exceed 30 characters")
+    String gstin,
+
+    @Size(max = 30, message = "Phone number must not exceed 30 characters")
+    String phone,
+
+    @Size(max = 100, message = "City must not exceed 100 characters")
+    String city,
+
+    Boolean consentAccepted,
+
+    @Size(max = 40, message = "Policy version must not exceed 40 characters")
+    String policyVersion
 ) {
     public TenantRegistrationRequest(
         String organizationName,
@@ -53,7 +70,8 @@ public record TenantRegistrationRequest(
         String ownerEmail,
         String ownerPassword
     ) {
-        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword, null, "USD");
+        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
+            null, "USD", null, null, null, null, null, null);
     }
 
     public TenantRegistrationRequest(
@@ -65,6 +83,21 @@ public record TenantRegistrationRequest(
         String ownerPassword,
         List<String> selectedModules
     ) {
-        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword, selectedModules, "USD");
+        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
+            selectedModules, "USD", null, null, null, null, null, null);
+    }
+
+    public TenantRegistrationRequest(
+        String organizationName,
+        String organizationSlug,
+        String ownerFirstName,
+        String ownerLastName,
+        String ownerEmail,
+        String ownerPassword,
+        List<String> selectedModules,
+        String currency
+    ) {
+        this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
+            selectedModules, currency, null, null, null, null, null, null);
     }
 }

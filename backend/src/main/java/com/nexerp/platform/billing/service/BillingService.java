@@ -9,12 +9,14 @@ import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.billing.dto.BillingDtos.*;
 import com.nexerp.platform.billing.entity.BillingInvoice;
 import com.nexerp.platform.billing.entity.PaymentTransaction;
+import com.nexerp.platform.billing.entity.ProcessedBillingEvent;
 import com.nexerp.platform.billing.entity.TenantSubscription;
 import com.nexerp.platform.billing.entity.TenantSubscription.BillingCycle;
 import com.nexerp.platform.billing.entity.TenantSubscription.Provider;
 import com.nexerp.platform.billing.entity.TenantSubscription.Status;
 import com.nexerp.platform.billing.repository.BillingInvoiceRepository;
 import com.nexerp.platform.billing.repository.PaymentTransactionRepository;
+import com.nexerp.platform.billing.repository.ProcessedBillingEventRepository;
 import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
 import com.nexerp.platform.module.dto.ModuleDtos.TenantSubscriptionSummary;
 import com.nexerp.platform.module.service.ModuleSubscriptionService;
@@ -61,6 +63,12 @@ public class BillingService {
     private final DocumentSequenceService sequenceService;
     private final AuditService auditService;
     private ExchangeRateService exchangeRateService;
+    private ProcessedBillingEventRepository processedBillingEventRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProcessedBillingEventRepository(ProcessedBillingEventRepository processedBillingEventRepository) {
+        this.processedBillingEventRepository = processedBillingEventRepository;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExchangeRateService(ExchangeRateService exchangeRateService) {
@@ -159,7 +167,7 @@ public class BillingService {
         String desc = "NexERP " + moduleSummary.activeCount() + " active modules (" + cycle.name() + " bill)";
         BillingInvoice open = invoiceRepository.findOpenByTenantIdForUpdate(tenantId).orElse(null);
         if (open != null) {
-            open.updateOpenBill(cycle, chargeUsd, desc);
+            open.updateOpenBill(cycle, displayAmount, desc);
             open = invoiceRepository.save(open);
         } else {
             String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
@@ -170,7 +178,7 @@ public class BillingService {
                 cycle,
                 Provider.RAZORPAY,
                 currency,
-                chargeUsd,
+                displayAmount,
                 BillingInvoice.Status.OPEN,
                 null,
                 null
@@ -202,8 +210,16 @@ public class BillingService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markPaymentAttemptFailed(Provider provider, String externalOrderId, boolean expired) {
+        markPaymentAttemptFailed(null, provider, externalOrderId, expired);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void markPaymentAttemptFailed(UUID tenantId, Provider provider, String externalOrderId, boolean expired) {
         paymentTransactionRepository.findForUpdateByProviderAndOrderId(provider, externalOrderId)
             .ifPresent(tx -> {
+                if (tenantId != null && !tx.getTenant().getId().equals(tenantId)) {
+                    throw new UnauthorizedException("Order does not belong to this organization");
+                }
                 if (tx.getStatus() == PaymentTransaction.Status.INITIATED) {
                     tx.markFailed(expired ? PaymentTransaction.Status.EXPIRED : PaymentTransaction.Status.FAILED);
                     paymentTransactionRepository.save(tx);
@@ -215,18 +231,8 @@ public class BillingService {
      * Atomically verifies ownership and settles a verified Razorpay order.
      * Uses authoritative billingCycle, amount, and currency from the server-stored
      * PaymentTransaction + BillingInvoice records — NEVER from the client request.
+     * Always requires captured amount (paise) and currency from Razorpay's API.
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SubscriptionDetailsResponse settleVerifiedRazorpayOrder(
-        UUID tenantId,
-        UUID actorUserId,
-        String orderId,
-        String paymentId,
-        String ipAddress
-    ) {
-        return settleVerifiedRazorpayOrder(tenantId, actorUserId, orderId, paymentId, -1L, null, ipAddress);
-    }
-
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SubscriptionDetailsResponse settleVerifiedRazorpayOrder(
         UUID tenantId,
@@ -237,6 +243,9 @@ public class BillingService {
         String capturedCurrency,
         String ipAddress
     ) {
+        if (capturedAmountPaise < 100L || capturedCurrency == null || capturedCurrency.isBlank()) {
+            throw new BadRequestException("Verified captured amount and currency are required to settle payment");
+        }
         Tenant tenant = requireTenant(tenantId);
 
         // Consistent lock ordering: subscription -> payment_tx -> invoice
@@ -257,16 +266,14 @@ public class BillingService {
         }
 
         // FIN-05: verify captured amount and currency match the authoritative server-created order
-        if (capturedAmountPaise >= 0) {
-            long expectedPaise = tx.getAmount().multiply(new BigDecimal("100"))
-                .setScale(0, RoundingMode.HALF_UP)
-                .longValue();
-            if (capturedAmountPaise != expectedPaise) {
-                throw new BadRequestException("Captured payment amount does not match expected order amount");
-            }
-            if (capturedCurrency != null && !capturedCurrency.equalsIgnoreCase(tx.getCurrency())) {
-                throw new BadRequestException("Captured payment currency does not match expected order currency");
-            }
+        long expectedPaise = tx.getAmount().multiply(new BigDecimal("100"))
+            .setScale(0, RoundingMode.HALF_UP)
+            .longValue();
+        if (capturedAmountPaise != expectedPaise) {
+            throw new BadRequestException("Captured payment amount does not match expected order amount");
+        }
+        if (!capturedCurrency.trim().equalsIgnoreCase(tx.getCurrency())) {
+            throw new BadRequestException("Captured payment currency does not match expected order currency");
         }
 
         BillingInvoice bill = tx.getInvoice();
@@ -276,8 +283,14 @@ public class BillingService {
                 "Invoice " + bill.getInvoiceNumber() + " has already been settled. If you were charged twice, please contact support for a refund."
             );
         }
+        // HIGH-08: prevent a stale MONTHLY order from granting an ANNUAL subscription after an OPEN invoice overwrite
+        if (bill.getAmount().compareTo(tx.getAmount()) != 0) {
+            throw new ConflictException(
+                "This payment order is stale because the pending bill amount changed. Please start a new payment."
+            );
+        }
         BillingCycle authoritativeCycle = bill.getBillingCycle();
-        BigDecimal authoritativeUsd = bill.getAmount();
+        BigDecimal authoritativeAmount = tx.getAmount();
         OffsetDateTime now = OffsetDateTime.now();
         OffsetDateTime nextPeriodEnd = authoritativeCycle == BillingCycle.ANNUAL
             ? now.plusYears(1)
@@ -287,7 +300,7 @@ public class BillingService {
         sub.setBillingCycle(authoritativeCycle);
         sub.setProvider(Provider.RAZORPAY);
         sub.setStatus(Status.ACTIVE);
-        sub.setCurrency(tenant.getCurrency());
+        sub.setCurrency(tx.getCurrency());
         sub.setMonthlyTotal(moduleSummary.estimatedMonthlyTotal());
         sub.setCurrentPeriodEnd(nextPeriodEnd);
         sub.setCanceledAt(null);
@@ -296,7 +309,7 @@ public class BillingService {
 
         String desc = "NexERP " + moduleSummary.activeCount() + " active modules ("
             + authoritativeCycle.name() + " via RAZORPAY — paid " + tx.getCurrency() + " " + tx.getAmount().toPlainString() + ")";
-        bill.markPaid(Provider.RAZORPAY, authoritativeCycle, authoritativeUsd, desc, paymentId, now);
+        bill.markPaid(Provider.RAZORPAY, authoritativeCycle, authoritativeAmount, desc, paymentId, now);
         bill.setPeriod(now, nextPeriodEnd, bill.getDueDate() != null ? bill.getDueDate() : now);
         bill = invoiceRepository.save(bill);
 
@@ -342,10 +355,28 @@ public class BillingService {
         if (event == null || event.externalSubscriptionId() == null || event.externalSubscriptionId().isBlank()) {
             throw new BadRequestException("Missing externalSubscriptionId in webhook payload");
         }
+        String normalizedProvider = (providerRaw == null || providerRaw.isBlank())
+            ? "UNKNOWN"
+            : providerRaw.trim().toUpperCase(Locale.ROOT);
         String normalizedEvent = event.eventType() == null ? "" : event.eventType().trim().toLowerCase(Locale.ROOT);
+
+        // CRIT-05: Deduplicate webhook events via processed_billing_events ledger (blocks replay attacks)
+        String eventId = event.referenceId() != null && !event.referenceId().isBlank()
+            ? event.referenceId().trim()
+            : null;
+        if (eventId != null && processedBillingEventRepository != null
+            && processedBillingEventRepository.existsByProviderAndEventId(normalizedProvider, eventId)) {
+            return;
+        }
+
         TenantSubscription sub = subscriptionRepository
-            .findByExternalSubscriptionId(event.externalSubscriptionId().trim())
+            .findForUpdateByExternalSubscriptionId(event.externalSubscriptionId().trim())
+            .or(() -> subscriptionRepository.findByExternalSubscriptionId(event.externalSubscriptionId().trim()))
             .orElseThrow(() -> new ResourceNotFoundException("Subscription not found for webhook"));
+
+        if (!normalizedProvider.equals("UNKNOWN") && !normalizedProvider.equals(sub.getProvider().name())) {
+            throw new UnauthorizedException("Webhook provider mismatch for subscription");
+        }
 
         switch (normalizedEvent) {
             case "payment_succeeded", "invoice.paid", "subscription.charged" -> {
@@ -370,6 +401,12 @@ public class BillingService {
             default -> {
                 // Ignore unknown event types cleanly to avoid webhook retry storms
             }
+        }
+
+        if (eventId != null && processedBillingEventRepository != null) {
+            processedBillingEventRepository.save(new ProcessedBillingEvent(
+                normalizedProvider, eventId, normalizedEvent.isEmpty() ? "unknown" : normalizedEvent
+            ));
         }
     }
 
@@ -416,12 +453,19 @@ public class BillingService {
         BigDecimal chargeUsd = sub.getBillingCycle() == BillingCycle.ANNUAL
             ? calculateAnnualTotal(moduleSummary.estimatedMonthlyTotal())
             : moduleSummary.estimatedMonthlyTotal().setScale(2, RoundingMode.HALF_UP);
+        String currency = tenant.getCurrency() == null || tenant.getCurrency().isBlank()
+            ? "INR"
+            : tenant.getCurrency().trim().toUpperCase(Locale.ROOT);
+        BigDecimal fxRate = exchangeRateService != null
+            ? exchangeRateService.getRate(currency)
+            : exchangeRateFor(currency);
+        BigDecimal chargeInCurrency = chargeUsd.multiply(fxRate).setScale(2, RoundingMode.HALF_UP);
         String desc = "NexERP " + moduleSummary.activeCount() + " active modules (" + sub.getBillingCycle().name() + " bill)";
 
         if (openOpt.isPresent()) {
             BillingInvoice open = openOpt.get();
-            if (open.getAmount().compareTo(chargeUsd) != 0 || open.getBillingCycle() != sub.getBillingCycle()) {
-                open.updateOpenBill(sub.getBillingCycle(), chargeUsd, desc);
+            if (open.getAmount().compareTo(chargeInCurrency) != 0 || open.getBillingCycle() != sub.getBillingCycle()) {
+                open.updateOpenBill(sub.getBillingCycle(), chargeInCurrency, desc);
                 open = invoiceRepository.save(open);
             }
             return open;
@@ -434,8 +478,8 @@ public class BillingService {
             desc,
             sub.getBillingCycle(),
             Provider.RAZORPAY,
-            tenant.getCurrency(),
-            chargeUsd,
+            currency,
+            chargeInCurrency,
             BillingInvoice.Status.OPEN,
             null,
             null

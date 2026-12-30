@@ -23,14 +23,6 @@ const rawModules = import.meta.glob<string>(
   }
 );
 
-// Keep internal owner-only audit reports private from the public /docs portal
-const HIDDEN_FROM_PUBLIC = new Set([
-  'security/security-limitations.md',
-  'quality/production-readiness-assessment.md',
-  'quality/legal-documentation-audit.md',
-  'quality/known-limitations.md',
-]);
-
 const CATEGORY_ORDER = [
   'Overview',
   'Product',
@@ -87,8 +79,7 @@ function parseDocs(): DocEntry[] {
         title: formatTitle(fileName, content),
         content,
       };
-    })
-    .filter((d) => !HIDDEN_FROM_PUBLIC.has(d.id));
+    });
 
   return list.sort((a, b) => {
     const ca = CATEGORY_ORDER.indexOf(a.category);

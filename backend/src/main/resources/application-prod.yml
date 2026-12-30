@@ -1,6 +1,9 @@
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: 10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.1[6-9]\.\d{1,3}\.\d{1,3}|172\.2[0-9]\.\d{1,3}\.\d{1,3}|172\.3[0-1]\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1
 
 spring:
   datasource:
@@ -19,7 +22,11 @@ spring:
     open-in-view: false
 
   flyway:
-    enabled: ${SPRING_FLYWAY_ENABLED:false}
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+    baseline-on-migrate: true
+    baseline-version: 12
+    validate-on-migrate: true
+    out-of-order: false
 
 nexerp:
   app:
@@ -39,3 +46,5 @@ nexerp:
   email:
     resend-api-key: ${NEXERP_RESEND_API_KEY:}
     from: ${NEXERP_EMAIL_FROM:NexERP <noreply@nexerp.app>}
+  automation:
+    webhook-encryption-key: ${NEXERP_WEBHOOK_ENCRYPTION_KEY:}

@@ -10,6 +10,7 @@ import com.nexerp.platform.access.entity.UserRole;
 import com.nexerp.platform.access.repository.RoleRepository;
 import com.nexerp.platform.access.repository.UserRoleRepository;
 import com.nexerp.platform.audit.service.AuditService;
+import com.nexerp.platform.auth.service.RefreshTokenService;
 import com.nexerp.platform.tenant.entity.Tenant;
 import com.nexerp.platform.tenant.repository.TenantRepository;
 import com.nexerp.platform.user.dto.AssignUserRolesRequest;
@@ -18,10 +19,12 @@ import com.nexerp.platform.user.dto.UpdateUserRequest;
 import com.nexerp.platform.user.dto.UserResponse;
 import com.nexerp.platform.user.entity.User;
 import com.nexerp.platform.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -35,6 +38,12 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private RefreshTokenService refreshTokenService;
+
+    @Autowired(required = false)
+    public void setRefreshTokenService(RefreshTokenService refreshTokenService) {
+        this.refreshTokenService = refreshTokenService;
+    }
 
     public UserService(
         UserRepository userRepository,
@@ -157,8 +166,11 @@ public class UserService {
         if (request.status() == User.Status.INACTIVE && userId.equals(actorUserId)) {
             throw new BadRequestException("You cannot deactivate your own account");
         }
-        if (targetIsOwner && request.status() == User.Status.INACTIVE && countActiveOwners(tenantId) <= 1) {
-            throw new ConflictException("Cannot deactivate the last active OWNER of the organization");
+        if (targetIsOwner && (request.status() == User.Status.INACTIVE || request.status() == User.Status.LOCKED)) {
+            tenantRepository.findForUpdateById(tenantId);
+            if (countActiveOwners(tenantId) <= 1) {
+                throw new ConflictException("Cannot deactivate or lock the last active OWNER of the organization");
+            }
         }
 
         user.setFirstName(request.firstName().trim());
@@ -166,8 +178,19 @@ public class UserService {
         user.setEmail(normalizedEmail);
         if (request.status() != null) {
             user.setStatus(request.status());
+            if (request.status() == User.Status.LOCKED && user.getLockedAt() == null) {
+                user.setLockedAt(OffsetDateTime.now());
+            } else if (request.status() == User.Status.ACTIVE) {
+                user.setFailedLoginAttempts(0);
+                user.setLockedAt(null);
+            }
         }
         user = userRepository.save(user);
+
+        if ((request.status() == User.Status.INACTIVE || request.status() == User.Status.LOCKED)
+            && refreshTokenService != null) {
+            refreshTokenService.revokeAllForUser(tenantId, userId);
+        }
 
         List<String> roles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, userId);
 
@@ -202,11 +225,17 @@ public class UserService {
         if (targetIsOwner && !isActorOwner(tenantId, actorUserId)) {
             throw new ForbiddenException("Only an OWNER can deactivate an OWNER account");
         }
-        if (targetIsOwner && countActiveOwners(tenantId) <= 1) {
-            throw new ConflictException("Cannot deactivate the last active OWNER of the organization");
+        if (targetIsOwner) {
+            tenantRepository.findForUpdateById(tenantId);
+            if (countActiveOwners(tenantId) <= 1) {
+                throw new ConflictException("Cannot deactivate the last active OWNER of the organization");
+            }
         }
         user.setStatus(User.Status.INACTIVE);
         user = userRepository.save(user);
+        if (refreshTokenService != null) {
+            refreshTokenService.revokeAllForUser(tenantId, userId);
+        }
 
         List<String> roles = userRoleRepository.findRoleNamesByTenantIdAndUserId(tenantId, userId);
 
@@ -246,8 +275,11 @@ public class UserService {
         if ((assigningOwner || targetIsOwner) && !isActorOwner(tenantId, actorUserId)) {
             throw new ForbiddenException("Only an OWNER can assign or remove the OWNER role");
         }
-        if (targetIsOwner && !assigningOwner && countActiveOwners(tenantId) <= 1) {
-            throw new ConflictException("Cannot remove the OWNER role from the last active OWNER");
+        if (targetIsOwner && !assigningOwner) {
+            tenantRepository.findForUpdateById(tenantId);
+            if (countActiveOwners(tenantId) <= 1) {
+                throw new ConflictException("Cannot remove the OWNER role from the last active OWNER");
+            }
         }
 
         userRoleRepository.deleteAllById_TenantIdAndId_UserId(tenantId, userId);

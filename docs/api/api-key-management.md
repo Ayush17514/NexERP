@@ -18,7 +18,7 @@
   - `X-NexERP-Event: <eventType>`
   - `X-NexERP-Signature: <hex HMAC-SHA256>`
 - **SSRF Protection:** Blocks `localhost`, `.local`, loopback, link-local, RFC 1918 private, any-local, and multicast IPs.
-- **Known Implementation Gap:** Line 45 of `WebhookDispatcherService.java` currently signs outbound payloads using `endpoint.getSecretPrefix()` instead of the full secret. Receivers should treat this as a **P1 fix item** before relying on outbound webhook signatures for high-trust automation.
+- **Outbound Signing:** Payloads are signed with HMAC-SHA256 over `<X-NexERP-Timestamp>.<payload>` using the tenant webhook's AES-256-GCM encrypted signing secret (`NEXERP_WEBHOOK_ENCRYPTION_KEY`). Webhook delivery fails closed if the master encryption key is not configured.
 
 ## Inbound Billing Webhooks
 - `POST /api/v1/billing/webhooks/{provider}`

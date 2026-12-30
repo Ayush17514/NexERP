@@ -34,6 +34,9 @@ public class WebhookEndpoint {
     @Column(name = "secret_hash", nullable = false, length = 64)
     private String secretHash;
 
+    @Column(name = "secret_encrypted", columnDefinition = "TEXT")
+    private String secretEncrypted;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -47,12 +50,17 @@ public class WebhookEndpoint {
     protected WebhookEndpoint() {}
 
     public WebhookEndpoint(Tenant tenant, String name, String targetUrl, String eventType, String secretPrefix, String secretHash, UUID createdByUserId) {
+        this(tenant, name, targetUrl, eventType, secretPrefix, secretHash, null, createdByUserId);
+    }
+
+    public WebhookEndpoint(Tenant tenant, String name, String targetUrl, String eventType, String secretPrefix, String secretHash, String secretEncrypted, UUID createdByUserId) {
         this.tenant = tenant;
         this.name = name;
         this.targetUrl = targetUrl;
         this.eventType = eventType;
         this.secretPrefix = secretPrefix;
         this.secretHash = secretHash;
+        this.secretEncrypted = secretEncrypted;
         this.createdByUserId = createdByUserId;
         this.active = true;
     }
@@ -62,6 +70,7 @@ public class WebhookEndpoint {
     public String getTargetUrl() { return targetUrl; }
     public String getEventType() { return eventType; }
     public String getSecretPrefix() { return secretPrefix; }
+    public String getSecretEncrypted() { return secretEncrypted; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public OffsetDateTime getCreatedAt() { return createdAt; }

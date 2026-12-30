@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { formatFxDisclosure, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
-import { openRazorpayCheckout } from '../utils/razorpay';
+import { PaymentCancelledError, openRazorpayCheckout } from '../utils/razorpay';
 import { BrandMark } from '../components/BrandMark';
 import type { ModuleCatalogItem } from '../types';
 
@@ -207,6 +207,7 @@ export function RegisterPage() {
 
     setError('');
     setSubmitting(true);
+    let workspaceCreated = false;
     try {
       await register({
         organizationName: form.organizationName.trim(),
@@ -217,7 +218,14 @@ export function RegisterPage() {
         ownerPassword: form.ownerPassword,
         selectedModules: selected,
         currency: form.currency,
-      });
+        industry: form.industry.trim() || undefined,
+        gstin: form.gstin.trim() || undefined,
+        phone: form.phone.trim() || undefined,
+        city: form.city.trim() || undefined,
+        consentAccepted: true,
+        policyVersion: '2026-12-27',
+      } as Parameters<typeof register>[0]);
+      workspaceCreated = true;
 
       if (paymentMode === 'razorpay') {
         const order = await apiRequest<{
@@ -247,6 +255,18 @@ export function RegisterPage() {
 
       navigate('/app');
     } catch (err) {
+      if (workspaceCreated) {
+        // HIGH-11: Do not trap user on Step 5 after workspace creation; send them to Modules & Billing to retry payment
+        navigate('/app/modules', {
+          state: {
+            paymentNotice:
+              err instanceof PaymentCancelledError
+                ? 'Workspace created. Payment was cancelled — you can complete payment anytime below.'
+                : 'Workspace created. Payment could not be completed yet — please retry below.',
+          },
+        });
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setSubmitting(false);

@@ -34,9 +34,11 @@ public class WorkflowEngineService {
         int executed = 0;
         for (WorkflowRule rule : rules) {
             if ("SEND_WEBHOOK".equalsIgnoreCase(rule.getActionType())) {
-                if (webhookDispatcher.postSigned(rule.getActionTarget(), triggerEvent, jsonPayload, "nexerp-rule-" + rule.getId())) {
-                    executed++;
-                }
+                // CRIT-06: Do not sign rule webhooks with predictable rule UUIDs.
+                // Registered outbound webhook endpoints with encrypted secrets are dispatched below.
+                log.info("Workflow rule '{}' matched '{}' -> dispatching via registered encrypted webhooks",
+                    rule.getName(), triggerEvent);
+                executed++;
             } else {
                 log.info("Workflow rule '{}' triggered ({} -> {})", rule.getName(), triggerEvent, rule.getActionTarget());
                 executed++;

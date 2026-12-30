@@ -24,11 +24,9 @@ Evidence-based catalog of NexERP features mapped directly to backend controllers
 | **Accounting & GL** | Chart of accounts, double-entry journals, Trial Balance, P&L, credit notes | Implemented & Verified | `AccountingController.java`, `AccountingPage.tsx`, `V8` | No full bank feed sync or statutory tax filing |
 | **CRM & Pipeline** | Leads and stage progression | Implemented & Verified | `CrmController.java`, `CrmPage.tsx`, `V10` | No email sync or campaign automation |
 | **HR & Attendance** | Employee directory and leave request approve/reject | Implemented & Verified | `HrController.java`, `HrPage.tsx`, `V10` | No payroll calculation or biometric attendance |
-| **Automation & API Extensibility** | Workflow rules, outbound webhooks, tenant-scoped `nxk_*` API keys | Partially Implemented | `AutomationController.java`, `WebhookDispatcherService.java`, `ApiKeyAuthenticationFilter.java` | Outbound webhook currently signs with `secretPrefix` (see [Security Limitations](../security/security-limitations.md)) |
+| **Automation & API Extensibility** | Workflow rules, outbound webhooks, tenant-scoped `nxk_*` API keys | Implemented | `AutomationController.java`, `WebhookDispatcherService.java`, `ApiKeyAuthenticationFilter.java` | Requires `NEXERP_WEBHOOK_ENCRYPTION_KEY` in production |
 
 ---
 
 ## Related Documentation
 - [Modules Overview](modules-overview.md)
-- [Production Readiness Assessment](../quality/production-readiness-assessment.md)
-- [Known Limitations](../quality/known-limitations.md)

@@ -114,7 +114,7 @@ class RoleServiceTest {
         Role customRole = new Role(tenant, "CUSTOM_ROLE", "Custom", false);
         UUID roleId = UUID.randomUUID();
         ReflectionTestUtils.setField(customRole, "id", roleId);
-        when(roleRepository.findByTenant_IdAndId(tenant.getId(), roleId))
+        when(roleRepository.findForUpdateByTenant_IdAndId(tenant.getId(), roleId))
             .thenReturn(Optional.of(customRole));
         when(userRoleRepository.countById_TenantIdAndId_RoleId(tenant.getId(), roleId))
             .thenReturn(2L);
@@ -129,7 +129,7 @@ class RoleServiceTest {
         Role adminRole = new Role(tenant, "ADMIN", "Admin", true);
         UUID roleId = UUID.randomUUID();
         ReflectionTestUtils.setField(adminRole, "id", roleId);
-        when(roleRepository.findByTenant_IdAndId(tenant.getId(), roleId))
+        when(roleRepository.findForUpdateByTenant_IdAndId(tenant.getId(), roleId))
             .thenReturn(Optional.of(adminRole));
 
         assertThrows(ForbiddenException.class, () ->

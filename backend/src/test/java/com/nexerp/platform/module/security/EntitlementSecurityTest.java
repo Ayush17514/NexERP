@@ -104,6 +104,7 @@ class EntitlementSecurityTest {
         canceled.setStatus(Status.CANCELED);
 
         when(moduleRepo.findById("CRM")).thenReturn(Optional.of(crm));
+        when(moduleRepo.findAllByOrderBySortOrderAsc()).thenReturn(List.of(crm));
         when(tenantRepo.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(subRepo.findByTenant_Id(tenantId)).thenReturn(Optional.of(canceled));
 
@@ -146,7 +147,11 @@ class EntitlementSecurityTest {
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         String validSig = HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
 
-        assertEquals(200, controller.webhook("stripe", validSig, body).getStatusCode().value());
+        // Valid signature without event ID must be rejected for replay protection (CRIT-05)
+        assertThrows(UnauthorizedException.class, () -> controller.webhook("stripe", validSig, body));
+
+        // Valid signature with X-Razorpay-Event-Id header succeeds
+        assertEquals(200, controller.webhook("stripe", validSig, null, "evt_test_1", body).getStatusCode().value());
         verify(billingService).handleWebhook(eq("stripe"), any());
     }
 }

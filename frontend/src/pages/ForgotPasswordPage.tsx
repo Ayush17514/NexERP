@@ -62,7 +62,7 @@ export function ForgotPasswordPage() {
                 <div>
                   <p className="font-medium">{sentMessage}</p>
                   <p className="mt-1 text-xs text-[#2B6251]">
-                    In local development, check the backend console log for the generated <span className="font-mono">/reset-password?token=...</span> link.
+                    Please check your inbox and spam folder for the single-use reset link.
                   </p>
                 </div>
               </div>

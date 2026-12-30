@@ -17,4 +17,8 @@ public interface TenantSubscriptionRepository extends JpaRepository<TenantSubscr
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM TenantSubscription s WHERE s.tenant.id = :tenantId")
     Optional<TenantSubscription> findByTenantIdForUpdate(@Param("tenantId") UUID tenantId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM TenantSubscription s WHERE s.externalSubscriptionId = :externalId")
+    Optional<TenantSubscription> findForUpdateByExternalSubscriptionId(@Param("externalId") String externalId);
 }

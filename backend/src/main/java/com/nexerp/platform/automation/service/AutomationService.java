@@ -77,6 +77,12 @@ public class AutomationService {
     private final WorkflowRuleRepository ruleRepository;
     private final TenantRepository tenantRepository;
     private final AuditService auditService;
+    private WebhookSecretCipher webhookSecretCipher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWebhookSecretCipher(WebhookSecretCipher webhookSecretCipher) {
+        this.webhookSecretCipher = webhookSecretCipher;
+    }
 
     public AutomationService(
         ApiKeyRepository apiKeyRepository,
@@ -131,8 +137,11 @@ public class AutomationService {
         Tenant tenant = requireTenant(tenantId);
         String rawSecret = "whsec_" + randomToken(20);
         String prefix = rawSecret.substring(0, 12) + "...";
+        String encrypted = webhookSecretCipher != null
+            ? webhookSecretCipher.encrypt(rawSecret).orElse(null)
+            : null;
         WebhookEndpoint saved = webhookRepository.save(new WebhookEndpoint(
-            tenant, req.name().trim(), req.targetUrl().trim(), req.eventType().trim(), prefix, sha256Hex(rawSecret), actorUserId
+            tenant, req.name().trim(), req.targetUrl().trim(), req.eventType().trim(), prefix, sha256Hex(rawSecret), encrypted, actorUserId
         ));
         auditService.record(tenant, actorUserId, "WEBHOOK_CREATED", "WEBHOOK", saved.getId().toString(),
             "Registered webhook " + saved.getName() + " for " + saved.getEventType(), ipAddress);

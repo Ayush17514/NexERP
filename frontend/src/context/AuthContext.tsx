@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   UNAUTHORIZED_EVENT,
   apiRequest,
@@ -24,6 +24,12 @@ interface AuthContextValue {
     ownerPassword: string;
     selectedModules?: string[];
     currency?: string;
+    industry?: string;
+    gstin?: string;
+    phone?: string;
+    city?: string;
+    consentAccepted?: boolean;
+    policyVersion?: string;
   }) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
@@ -62,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const applyAuth = (res: AuthResponse & { refreshToken?: string | null }) => {
+  const applyAuth = useCallback((res: AuthResponse & { refreshToken?: string | null }) => {
     setStoredSession(res.accessToken, res.tenant.name, res.refreshToken);
     setTenantName(res.tenant.name);
     setUser({
@@ -73,18 +79,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles: res.roles,
       permissions: res.permissions,
     });
-  };
+  }, []);
 
-  const login = async (tenantSlug: string, email: string, password: string) => {
+  const refreshMe = useCallback(async () => {
+    const me = await apiRequest<AuthenticatedUser>('/api/v1/auth/me');
+    setUser(me);
+  }, []);
+
+  const login = useCallback(async (tenantSlug: string, email: string, password: string) => {
     const res = await apiRequest<AuthResponse & { refreshToken?: string | null }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ tenantSlug, email, password }),
     });
     applyAuth(res);
-    await refreshMe();
-  };
+    try {
+      await refreshMe();
+    } catch (err) {
+      clearStoredSession();
+      setUser(null);
+      setTenantName(null);
+      throw err;
+    }
+  }, [applyAuth, refreshMe]);
 
-  const register = async (payload: {
+  const register = useCallback(async (payload: {
     organizationName: string;
     organizationSlug: string;
     ownerFirstName: string;
@@ -93,21 +111,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ownerPassword: string;
     selectedModules?: string[];
     currency?: string;
+    industry?: string;
+    gstin?: string;
+    phone?: string;
+    city?: string;
+    consentAccepted?: boolean;
+    policyVersion?: string;
   }) => {
     const res = await apiRequest<AuthResponse & { refreshToken?: string | null }>('/api/v1/tenants/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     applyAuth(res);
-    await refreshMe();
-  };
+    try {
+      await refreshMe();
+    } catch (err) {
+      clearStoredSession();
+      setUser(null);
+      setTenantName(null);
+      throw err;
+    }
+  }, [applyAuth, refreshMe]);
 
-  const refreshMe = async () => {
-    const me = await apiRequest<AuthenticatedUser>('/api/v1/auth/me');
-    setUser(me);
-  };
-
-  const logout = () => {
+  const logout = useCallback(() => {
     const refreshToken = getStoredRefreshToken();
     if (refreshToken) {
       fetch('/api/v1/auth/logout', {
@@ -119,17 +145,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearStoredSession();
     setUser(null);
     setTenantName(null);
-  };
+  }, []);
 
-  const hasPermission = (code: string) => {
-    return user?.permissions.includes(code) ?? false;
-  };
+  const hasPermission = useCallback(
+    (code: string) => user?.permissions.includes(code) ?? false,
+    [user]
+  );
 
-  const hasModule = (code: string) => {
+  const hasModule = useCallback((code: string) => {
     if (code === 'PLATFORM') return true;
     if (!user?.activeModules) return false; // fail-closed until live entitlements load
     return user.activeModules.includes(code);
-  };
+  }, [user]);
 
   return (
     <AuthContext.Provider value={{ user, tenantName, loading, login, register, logout, refreshMe, hasPermission, hasModule }}>

@@ -1398,3 +1398,65 @@ CREATE INDEX IF NOT EXISTS idx_payment_tx_tenant_created
 
 CREATE INDEX IF NOT EXISTS idx_payment_tx_invoice
     ON payment_transactions(invoice_id);
+
+-- =====================================================================
+-- V13 — Security & Financial Remediation (FIN-01, RBAC-04, FIN-08)
+-- =====================================================================
+INSERT INTO tenant_subscriptions (
+    tenant_id, billing_cycle, provider, status, currency, monthly_total, trial_ends_at, current_period_end
+)
+SELECT
+    t.id,
+    'MONTHLY',
+    'RAZORPAY',
+    'TRIALING',
+    t.currency,
+    COALESCE((
+        SELECT SUM(tm.monthly_price_snapshot)
+          FROM tenant_modules tm
+         WHERE tm.tenant_id = t.id AND tm.status = 'ACTIVE'
+    ), 0.00),
+    now() + interval '14 days',
+    now() + interval '14 days'
+FROM tenants t
+WHERE NOT EXISTS (
+    SELECT 1 FROM tenant_subscriptions s WHERE s.tenant_id = t.id
+);
+
+UPDATE erp_modules
+   SET is_core = TRUE,
+       monthly_price = 0.00
+ WHERE code = 'AUDIT';
+
+UPDATE tenant_modules
+   SET status = 'ACTIVE',
+       disabled_at = NULL,
+       monthly_price_snapshot = 0.00
+ WHERE module_code = 'AUDIT';
+
+ALTER TABLE invoices
+    DROP CONSTRAINT IF EXISTS chk_invoices_amount_paid_lte_total;
+ALTER TABLE invoices
+    ADD CONSTRAINT chk_invoices_amount_paid_lte_total
+    CHECK (amount_paid <= total_amount);
+
+-- =====================================================================
+-- V14 — Billing Webhook Deduplication Ledger (CRIT-05)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS processed_billing_events (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    provider     VARCHAR(20) NOT NULL,
+    event_id     VARCHAR(120) NOT NULL,
+    event_type   VARCHAR(80) NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_processed_billing_event UNIQUE (provider, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_processed_billing_events_processed_at
+    ON processed_billing_events(processed_at DESC);
+
+-- =====================================================================
+-- V15 — Encrypted Outbound Webhook Secrets (CRIT-06)
+-- =====================================================================
+ALTER TABLE webhooks
+    ADD COLUMN IF NOT EXISTS secret_encrypted TEXT;

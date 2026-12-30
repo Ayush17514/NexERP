@@ -7,7 +7,6 @@ import com.nexerp.platform.tenant.entity.Tenant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -21,7 +20,9 @@ public class AuditService {
         this.auditLogRepository = auditLogRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    // Uses REQUIRED propagation to avoid holding 2 Hikari connections per request (prevents pool deadlock on size=5).
+    // AuthService.login() and refresh() use noRollbackFor=UnauthorizedException.class so failed-auth audit logs commit.
+    @Transactional
     public AuditLog record(
         Tenant tenant,
         UUID actorUserId,

@@ -233,7 +233,8 @@ public class RoleService {
         UUID roleId,
         String ipAddress
     ) {
-        Role role = requireRole(tenantId, roleId);
+        Role role = roleRepository.findForUpdateByTenant_IdAndId(tenantId, roleId)
+            .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
         if (role.isSystem()) {
             throw new ForbiddenException("System roles cannot be deleted");
         }
