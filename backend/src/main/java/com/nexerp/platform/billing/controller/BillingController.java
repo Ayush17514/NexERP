@@ -98,11 +98,65 @@ public class BillingController {
 
     public record RazorpayOrderRequest(String billingCycle) {}
 
+    public record RazorpayModuleUpgradeRequest(String moduleCode) {}
+
     public record RazorpayVerifyRequest(
         String razorpay_order_id,
         String razorpay_payment_id,
         String razorpay_signature
     ) {}
+
+    @PostMapping("/razorpay/upgrade-module-order")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> createModuleUpgradeOrder(
+        @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestBody(required = false) RazorpayModuleUpgradeRequest request
+    ) {
+        if (razorpayPaymentService == null || !razorpayPaymentService.isLive()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "message", "Razorpay is not configured on the server."
+            ));
+        }
+        if (request == null || request.moduleCode() == null || request.moduleCode().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "moduleCode is required."));
+        }
+        var prepared = billingService.prepareModuleUpgradeOrder(user.tenantId(), request.moduleCode());
+        try {
+            var orderOpt = razorpayPaymentService.createOrder(
+                prepared.amountPaise(),
+                prepared.currency(),
+                prepared.invoice().getInvoiceNumber(),
+                user.tenantId().toString(),
+                "UPGRADE:" + request.moduleCode().trim().toUpperCase()
+            );
+            if (orderOpt.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "message", "Failed to create Razorpay upgrade order."
+                ));
+            }
+            var order = orderOpt.get();
+            billingService.recordPaymentInitiated(
+                user.tenantId(),
+                prepared.invoice(),
+                Provider.RAZORPAY,
+                order.orderId(),
+                prepared.displayAmount(),
+                order.currency()
+            );
+            return ResponseEntity.ok(Map.of(
+                "order_id", order.orderId(),
+                "amount", order.amountPaise(),
+                "currency", order.currency(),
+                "key_id", order.keyId()
+            ));
+        } catch (SecurityException ex) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                "message", "Payment gateway authentication failed. Please contact support."
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
 
     @PostMapping("/razorpay/create-order")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")

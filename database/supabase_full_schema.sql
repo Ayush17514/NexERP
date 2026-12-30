@@ -1460,3 +1460,9 @@ CREATE INDEX IF NOT EXISTS idx_processed_billing_events_processed_at
 -- =====================================================================
 ALTER TABLE webhooks
     ADD COLUMN IF NOT EXISTS secret_encrypted TEXT;
+
+-- =====================================================================
+-- V16 — Mid-Cycle Module Upgrade Invoices
+-- =====================================================================
+ALTER TABLE billing_invoices
+    ADD COLUMN IF NOT EXISTS upgrade_modules TEXT;

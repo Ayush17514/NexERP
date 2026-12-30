@@ -212,6 +212,57 @@ public class ModuleSubscriptionService {
         return getSubscriptionSummary(tenantId);
     }
 
+    /**
+     * Resolves the requested module plus any inactive prerequisite modules
+     * that must be paid for during a mid-cycle upgrade.
+     */
+    @Transactional(readOnly = true)
+    public List<ErpModule> resolveInactiveUpgradeModules(UUID tenantId, String moduleCode) {
+        String code = moduleCode == null ? "" : moduleCode.trim().toUpperCase(Locale.ROOT);
+        ErpModule module = erpModuleRepository.findById(code)
+            .orElseThrow(() -> new ResourceNotFoundException("Module not found: " + code));
+        if (module.isCore()) {
+            throw new BadRequestException("Core module '" + module.getName() + "' is already included.");
+        }
+        List<ErpModule> catalog = erpModuleRepository.findAllByOrderBySortOrderAsc();
+        Map<String, ErpModule> byCode = catalog.stream()
+            .collect(Collectors.toMap(ErpModule::getCode, m -> m));
+        Set<String> needed = new LinkedHashSet<>();
+        addWithDependencies(module, byCode, needed);
+
+        Set<String> active = new HashSet<>(tenantModuleRepository.findActiveModuleCodes(tenantId));
+        List<ErpModule> toPay = new ArrayList<>();
+        for (String c : needed) {
+            ErpModule m = byCode.get(c);
+            if (m != null && !m.isCore() && !active.contains(c)) {
+                toPay.add(m);
+            }
+        }
+        return toPay;
+    }
+
+    /**
+     * Activates an exact list of modules after a verified Razorpay upgrade payment.
+     */
+    @Transactional
+    public void enableModulesAfterUpgradePayment(UUID tenantId, List<String> moduleCodes) {
+        if (moduleCodes == null || moduleCodes.isEmpty()) {
+            return;
+        }
+        Tenant tenant = tenantRepository.findById(tenantId)
+            .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
+        List<ErpModule> catalog = erpModuleRepository.findAllByOrderBySortOrderAsc();
+        Map<String, ErpModule> byCode = catalog.stream()
+            .collect(Collectors.toMap(ErpModule::getCode, m -> m));
+        for (String raw : moduleCodes) {
+            String code = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+            ErpModule mod = byCode.get(code);
+            if (mod != null && !mod.isCore()) {
+                enableSingle(tenant, mod);
+            }
+        }
+    }
+
     private void enableSingle(Tenant tenant, ErpModule module) {
         TenantModule tm = tenantModuleRepository
             .findByTenant_IdAndModuleCode(tenant.getId(), module.getCode())

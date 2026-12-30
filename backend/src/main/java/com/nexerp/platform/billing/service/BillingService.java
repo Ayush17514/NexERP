@@ -194,6 +194,76 @@ public class BillingService {
         return new PreparedOrder(open, cycle, displayAmount, amountPaise, currency);
     }
 
+    /**
+     * Prepares a dedicated Razorpay order for adding one or more paid modules mid-cycle
+     * to an already-ACTIVE paid subscription (never overwrites the renewal bill).
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PreparedOrder prepareModuleUpgradeOrder(UUID tenantId, String moduleCode) {
+        Tenant tenant = requireTenant(tenantId);
+        TenantSubscription sub = subscriptionRepository.findByTenantIdForUpdate(tenantId)
+            .orElseThrow(() -> new ResourceNotFoundException("Subscription not found"));
+        OffsetDateTime now = OffsetDateTime.now();
+        if (!isPaidThroughCurrentPeriod(sub, now)) {
+            throw new BadRequestException("Your plan is not on an active paid cycle. Enable the module directly instead.");
+        }
+
+        List<com.nexerp.platform.module.entity.ErpModule> toEnable =
+            moduleSubscriptionService.resolveInactiveUpgradeModules(tenantId, moduleCode);
+        if (toEnable.isEmpty()) {
+            throw new ConflictException("This module is already active for your organization.");
+        }
+
+        BigDecimal totalUsd = toEnable.stream()
+            .map(com.nexerp.platform.module.entity.ErpModule::getMonthlyPrice)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
+        if (totalUsd.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Selected module requires no payment.");
+        }
+
+        String currency = tenant.getCurrency() == null || tenant.getCurrency().isBlank()
+            ? "INR"
+            : tenant.getCurrency().trim().toUpperCase(Locale.ROOT);
+        BigDecimal fxRate = exchangeRateService != null
+            ? exchangeRateService.getRate(currency)
+            : exchangeRateFor(currency);
+        BigDecimal displayAmount = totalUsd.multiply(fxRate).setScale(2, RoundingMode.HALF_UP);
+        long amountPaise = displayAmount.multiply(new BigDecimal("100"))
+            .setScale(0, RoundingMode.HALF_UP)
+            .longValue();
+        if (amountPaise < 100L) {
+            throw new BadRequestException("Minimum Razorpay order amount is 100 paise (INR 1.00).");
+        }
+
+        String codes = toEnable.stream()
+            .map(com.nexerp.platform.module.entity.ErpModule::getCode)
+            .collect(java.util.stream.Collectors.joining(","));
+        String names = toEnable.stream()
+            .map(com.nexerp.platform.module.entity.ErpModule::getName)
+            .collect(java.util.stream.Collectors.joining(", "));
+        String desc = "NexERP module upgrade: " + names;
+        String invoiceNumber = sequenceService.nextNumber(tenantId, "SAAS");
+
+        BillingInvoice upgradeBill = new BillingInvoice(
+            tenant,
+            invoiceNumber,
+            desc,
+            BillingCycle.MONTHLY,
+            Provider.RAZORPAY,
+            currency,
+            displayAmount,
+            BillingInvoice.Status.OPEN,
+            null,
+            null
+        );
+        upgradeBill.setUpgradeModules(codes);
+        upgradeBill.setPeriod(now, sub.getCurrentPeriodEnd(), now);
+        upgradeBill = invoiceRepository.save(upgradeBill);
+
+        return new PreparedOrder(upgradeBill, BillingCycle.MONTHLY, displayAmount, amountPaise, currency);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void recordPaymentInitiated(
         UUID tenantId,
@@ -292,6 +362,36 @@ public class BillingService {
         BillingCycle authoritativeCycle = bill.getBillingCycle();
         BigDecimal authoritativeAmount = tx.getAmount();
         OffsetDateTime now = OffsetDateTime.now();
+
+        // Mid-cycle module upgrade invoice: activate ONLY the exact paid module codes
+        // and preserve the existing paid subscription period end.
+        if (bill.getUpgradeModules() != null && !bill.getUpgradeModules().isBlank()) {
+            List<String> upgradeCodes = java.util.Arrays.stream(bill.getUpgradeModules().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+            moduleSubscriptionService.enableModulesAfterUpgradePayment(tenantId, upgradeCodes);
+
+            TenantSubscriptionSummary updatedSummary = moduleSubscriptionService.getSubscriptionSummary(tenantId);
+            sub.setMonthlyTotal(updatedSummary.estimatedMonthlyTotal());
+            subscriptionRepository.save(sub);
+
+            bill.markPaid(Provider.RAZORPAY, authoritativeCycle, authoritativeAmount, bill.getDescription(), paymentId, now);
+            invoiceRepository.save(bill);
+
+            tx.markPaid(paymentId, now);
+            paymentTransactionRepository.save(tx);
+
+            auditService.record(
+                tenant, actorUserId, "MODULE_UPGRADE_PAID", "BILLING", sub.getId().toString(),
+                "Verified Razorpay upgrade payment " + paymentId + " (order " + orderId + ", " + tx.getCurrency() + " "
+                    + tx.getAmount().toPlainString() + ") — enabled modules " + upgradeCodes,
+                ipAddress
+            );
+
+            return buildResponse(tenantId, sub, null);
+        }
+
         OffsetDateTime nextPeriodEnd = authoritativeCycle == BillingCycle.ANNUAL
             ? now.plusYears(1)
             : now.plusMonths(1);

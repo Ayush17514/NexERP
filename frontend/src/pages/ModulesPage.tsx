@@ -125,6 +125,54 @@ export function ModulesPage() {
     }
   };
 
+  const handleUpgradeModule = async (code: string, name: string) => {
+    if (!capabilities.razorpayLive) {
+      setError('Online payments are currently unavailable. Please try again shortly.');
+      return;
+    }
+    setBusyCode(code);
+    setError('');
+    try {
+      const order = await apiRequest<{
+        order_id: string;
+        amount: number;
+        currency: string;
+        key_id: string;
+      }>('/api/v1/billing/razorpay/upgrade-module-order', {
+        method: 'POST',
+        body: JSON.stringify({ moduleCode: code }),
+      });
+
+      const rzpRes = await openRazorpayCheckout({
+        keyId: order.key_id,
+        orderId: order.order_id,
+        amountPaise: order.amount,
+        currency: order.currency,
+        name: 'NexERP',
+        description: `Add module: ${name}`,
+        prefillEmail: user?.email ?? '',
+        prefillName: user?.email ?? '',
+      });
+
+      await apiRequest('/api/v1/billing/razorpay/verify-payment', {
+        method: 'POST',
+        body: JSON.stringify(rzpRes),
+      });
+
+      await load();
+      await refreshMe();
+      notify(`${name} enabled`);
+    } catch (err) {
+      if (err instanceof PaymentCancelledError) {
+        notify('Payment cancelled');
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to complete module upgrade');
+      }
+    } finally {
+      setBusyCode(null);
+    }
+  };
+
   const handleCheckout = async () => {
     if (isPaidThroughCurrentPeriod) return;
     if (!capabilities.razorpayLive) {
@@ -445,7 +493,13 @@ export function ModulesPage() {
                 {canManage && !mod.core && (
                   <button
                     disabled={busyCode === mod.code}
-                    onClick={() => toggle(mod.code, !mod.enabled)}
+                    onClick={() => {
+                      if (!mod.enabled && isPaidThroughCurrentPeriod && Number(mod.monthlyPrice) > 0) {
+                        handleUpgradeModule(mod.code, mod.name);
+                      } else {
+                        toggle(mod.code, !mod.enabled);
+                      }
+                    }}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
                       mod.enabled
                         ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
@@ -453,10 +507,12 @@ export function ModulesPage() {
                     }`}
                   >
                     {busyCode === mod.code
-                      ? 'Saving...'
+                      ? 'Processing...'
                       : mod.enabled
                         ? 'Disable'
-                        : 'Enable module'}
+                        : isPaidThroughCurrentPeriod && Number(mod.monthlyPrice) > 0
+                          ? `Add & Pay ${formatUsdInCurrency(mod.monthlyPrice, summary.currency)}`
+                          : 'Enable module'}
                   </button>
                 )}
               </div>

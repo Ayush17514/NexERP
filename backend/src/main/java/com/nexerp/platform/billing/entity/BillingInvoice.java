@@ -67,6 +67,9 @@ public class BillingInvoice {
     @Column(name = "period_end")
     private OffsetDateTime periodEnd;
 
+    @Column(name = "upgrade_modules", columnDefinition = "TEXT")
+    private String upgradeModules;
+
     protected BillingInvoice() {}
 
     public BillingInvoice(
@@ -125,6 +128,11 @@ public class BillingInvoice {
         this.paidAt = paidAt;
     }
 
+    public void setUpgradeModules(String upgradeModules) {
+        this.upgradeModules = upgradeModules;
+    }
+
+    public String getUpgradeModules() { return upgradeModules; }
     public UUID getId() { return id; }
     public String getInvoiceNumber() { return invoiceNumber; }
     public String getDescription() { return description; }
