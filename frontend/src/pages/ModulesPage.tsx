@@ -71,6 +71,7 @@ export function ModulesPage() {
   });
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
+  const [upgradeCart, setUpgradeCart] = useState<string[]>([]);
   const [fxMetaTick, setFxMetaTick] = useState(0);
   const [error, setError] = useState('');
 
@@ -130,12 +131,44 @@ export function ModulesPage() {
     }
   };
 
-  const handleUpgradeModule = async (code: string, name: string) => {
+  const toggleUpgradeSelection = (code: string) => {
+    if (!summary) return;
+    setError('');
+    setUpgradeCart((prev) => {
+      const next = new Set(prev);
+      const byCode = new Map(summary.modules.map((m) => [m.code, m]));
+      if (next.has(code)) {
+        next.delete(code);
+        // Remove selected dependents that require this module
+        summary.modules.forEach((m) => {
+          if (m.requiresModule === code) next.delete(m.code);
+        });
+      } else {
+        const addWithDeps = (c: string) => {
+          const mod = byCode.get(c);
+          if (!mod || mod.core || mod.enabled || Number(mod.monthlyPrice) <= 0) return;
+          if (mod.requiresModule) addWithDeps(mod.requiresModule);
+          next.add(c);
+        };
+        addWithDeps(code);
+      }
+      return Array.from(next);
+    });
+  };
+
+  const selectedUpgradeUsd = summary
+    ? summary.modules
+        .filter((m) => upgradeCart.includes(m.code) && !m.enabled)
+        .reduce((sum, m) => sum + Number(m.monthlyPrice), 0)
+    : 0;
+
+  const handleUpgradeCheckout = async () => {
+    if (upgradeCart.length === 0) return;
     if (!capabilities.razorpayLive) {
       setError('Online payments are currently unavailable. Please try again shortly.');
       return;
     }
-    setBusyCode(code);
+    setBillingBusy(true);
     setError('');
     try {
       const order = await apiRequest<{
@@ -145,7 +178,7 @@ export function ModulesPage() {
         key_id: string;
       }>('/api/v1/billing/razorpay/upgrade-module-order', {
         method: 'POST',
-        body: JSON.stringify({ moduleCode: code }),
+        body: JSON.stringify({ moduleCodes: upgradeCart }),
       });
 
       const rzpRes = await openRazorpayCheckout({
@@ -154,7 +187,7 @@ export function ModulesPage() {
         amountPaise: order.amount,
         currency: order.currency,
         name: 'NexERP',
-        description: `Add module: ${name}`,
+        description: `Upgrade: ${upgradeCart.length} module${upgradeCart.length > 1 ? 's' : ''}`,
         prefillEmail: user?.email ?? '',
         prefillName: user?.email ?? '',
       });
@@ -164,9 +197,10 @@ export function ModulesPage() {
         body: JSON.stringify(rzpRes),
       });
 
+      setUpgradeCart([]);
       await load();
       await refreshMe();
-      notify(`${name} enabled`);
+      notify('Selected modules enabled');
     } catch (err) {
       if (err instanceof PaymentCancelledError) {
         notify('Payment cancelled');
@@ -174,7 +208,7 @@ export function ModulesPage() {
         setError(err instanceof Error ? err.message : 'Unable to complete module upgrade');
       }
     } finally {
-      setBusyCode(null);
+      setBillingBusy(false);
     }
   };
 
@@ -372,7 +406,28 @@ export function ModulesPage() {
 
             {canManage && (
               <div className="flex flex-wrap items-center gap-2.5">
-                {isPaidThroughCurrentPeriod ? (
+                {upgradeCart.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={billingBusy}
+                      onClick={() => setUpgradeCart([])}
+                      className="rounded-lg border border-[#D4D0C7] bg-white px-3 py-2 text-xs font-medium text-[#6B7076] transition hover:bg-[#FAF9F6] disabled:opacity-50"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      disabled={billingBusy || !capabilities.razorpayLive}
+                      onClick={handleUpgradeCheckout}
+                      className="rounded-lg bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                    >
+                      {billingBusy
+                        ? 'Processing...'
+                        : `Pay ${formatUsdInCurrency(selectedUpgradeUsd, subscription.currency)} (${upgradeCart.length})`}
+                    </button>
+                  </>
+                ) : isPaidThroughCurrentPeriod ? (
                   <>
                     {isUpgradePending && pendingBill ? (
                       <button
@@ -522,7 +577,7 @@ export function ModulesPage() {
                     disabled={busyCode === mod.code}
                     onClick={() => {
                       if (!mod.enabled && requiresPaidCheckout && Number(mod.monthlyPrice) > 0) {
-                        handleUpgradeModule(mod.code, mod.name);
+                        toggleUpgradeSelection(mod.code);
                       } else {
                         toggle(mod.code, !mod.enabled);
                       }
@@ -530,15 +585,19 @@ export function ModulesPage() {
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
                       mod.enabled
                         ? 'border border-[#D4D0C7] bg-white text-[#111315] hover:bg-[#F3F1EC]'
-                        : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                        : upgradeCart.includes(mod.code)
+                          ? 'border border-[#0F4C3A] bg-[#ECF3F0] text-[#0F4C3A] hover:bg-[#DFECE6]'
+                          : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
                     }`}
                   >
                     {busyCode === mod.code
-                      ? 'Processing...'
+                      ? 'Saving...'
                       : mod.enabled
                         ? 'Disable'
                         : requiresPaidCheckout && Number(mod.monthlyPrice) > 0
-                          ? `Add & Pay ${formatUsdInCurrency(mod.monthlyPrice, summary.currency)}`
+                          ? upgradeCart.includes(mod.code)
+                            ? 'Selected ✓'
+                            : 'Select'
                           : 'Enable module'}
                   </button>
                 )}

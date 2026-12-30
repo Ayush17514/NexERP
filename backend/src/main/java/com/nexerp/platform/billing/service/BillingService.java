@@ -196,12 +196,16 @@ public class BillingService {
     }
 
     /**
-     * Prepares a dedicated Razorpay order for adding one or more paid modules.
-     * Works both mid-cycle on an ACTIVE plan AND on CANCELED / PAST_DUE / expired plans
-     * (eliminating the catch-22 where users couldn't enable a module before paying).
+     * Prepares a dedicated Razorpay order for adding one or more paid modules together.
+     * Works both mid-cycle on an ACTIVE plan AND on CANCELED / PAST_DUE / expired plans.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PreparedOrder prepareModuleUpgradeOrder(UUID tenantId, String moduleCode) {
+        return prepareModuleUpgradeOrder(tenantId, List.of(moduleCode == null ? "" : moduleCode));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PreparedOrder prepareModuleUpgradeOrder(UUID tenantId, List<String> moduleCodes) {
         Tenant tenant = requireTenant(tenantId);
         TenantSubscription sub = subscriptionRepository.findByTenantIdForUpdate(tenantId)
             .orElseThrow(() -> new ResourceNotFoundException("Subscription not found"));
@@ -209,9 +213,9 @@ public class BillingService {
         boolean activePaid = isPaidThroughCurrentPeriod(sub, now);
 
         List<com.nexerp.platform.module.entity.ErpModule> toEnable =
-            moduleSubscriptionService.resolveInactiveUpgradeModules(tenantId, moduleCode);
+            moduleSubscriptionService.resolveInactiveUpgradeModules(tenantId, moduleCodes);
         if (toEnable.isEmpty()) {
-            throw new ConflictException("This module is already active for your organization.");
+            throw new ConflictException("Selected module(s) are already active for your organization.");
         }
 
         BigDecimal totalUsd = toEnable.stream()

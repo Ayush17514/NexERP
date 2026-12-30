@@ -98,7 +98,7 @@ public class BillingController {
 
     public record RazorpayOrderRequest(String billingCycle) {}
 
-    public record RazorpayModuleUpgradeRequest(String moduleCode) {}
+    public record RazorpayModuleUpgradeRequest(String moduleCode, java.util.List<String> moduleCodes) {}
 
     public record RazorpayVerifyRequest(
         String razorpay_order_id,
@@ -117,17 +117,23 @@ public class BillingController {
                 "message", "Razorpay is not configured on the server."
             ));
         }
-        if (request == null || request.moduleCode() == null || request.moduleCode().isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "moduleCode is required."));
+        java.util.List<String> codes = new java.util.ArrayList<>();
+        if (request != null && request.moduleCodes() != null) {
+            codes.addAll(request.moduleCodes());
+        } else if (request != null && request.moduleCode() != null && !request.moduleCode().isBlank()) {
+            codes.add(request.moduleCode());
         }
-        var prepared = billingService.prepareModuleUpgradeOrder(user.tenantId(), request.moduleCode());
+        if (codes.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Select at least one module to upgrade."));
+        }
+        var prepared = billingService.prepareModuleUpgradeOrder(user.tenantId(), codes);
         try {
             var orderOpt = razorpayPaymentService.createOrder(
                 prepared.amountPaise(),
                 prepared.currency(),
                 prepared.invoice().getInvoiceNumber(),
                 user.tenantId().toString(),
-                "UPGRADE:" + request.moduleCode().trim().toUpperCase()
+                "UPGRADE:" + codes.size() + "_MODULES"
             );
             if (orderOpt.isEmpty()) {
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(

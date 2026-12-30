@@ -218,17 +218,32 @@ public class ModuleSubscriptionService {
      */
     @Transactional(readOnly = true)
     public List<ErpModule> resolveInactiveUpgradeModules(UUID tenantId, String moduleCode) {
-        String code = moduleCode == null ? "" : moduleCode.trim().toUpperCase(Locale.ROOT);
-        ErpModule module = erpModuleRepository.findById(code)
-            .orElseThrow(() -> new ResourceNotFoundException("Module not found: " + code));
-        if (module.isCore()) {
-            throw new BadRequestException("Core module '" + module.getName() + "' is already included.");
+        return resolveInactiveUpgradeModules(tenantId, List.of(moduleCode == null ? "" : moduleCode));
+    }
+
+    /**
+     * Resolves multiple requested modules plus any inactive prerequisite modules
+     * into a deduplicated list for a single combined upgrade payment.
+     */
+    @Transactional(readOnly = true)
+    public List<ErpModule> resolveInactiveUpgradeModules(UUID tenantId, List<String> moduleCodes) {
+        if (moduleCodes == null || moduleCodes.isEmpty()) {
+            throw new BadRequestException("Select at least one module to upgrade.");
         }
         List<ErpModule> catalog = erpModuleRepository.findAllByOrderBySortOrderAsc();
         Map<String, ErpModule> byCode = catalog.stream()
             .collect(Collectors.toMap(ErpModule::getCode, m -> m));
         Set<String> needed = new LinkedHashSet<>();
-        addWithDependencies(module, byCode, needed);
+        for (String raw : moduleCodes) {
+            String code = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+            ErpModule module = byCode.get(code);
+            if (module == null) {
+                throw new ResourceNotFoundException("Module not found: " + code);
+            }
+            if (!module.isCore()) {
+                addWithDependencies(module, byCode, needed);
+            }
+        }
 
         Set<String> active = new HashSet<>(tenantModuleRepository.findActiveModuleCodes(tenantId));
         List<ErpModule> toPay = new ArrayList<>();
