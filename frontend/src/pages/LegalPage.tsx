@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { BrandMark } from '../components/BrandMark';
+import { BrandLogo } from '../components/BrandMark';
 
 type LegalDocType = 'terms' | 'privacy' | 'refund';
 
@@ -364,9 +364,8 @@ export function LegalPage({ type }: { type: LegalDocType }) {
     >
       <header className="sticky top-0 z-20 border-b border-[#0E0F10]/10 bg-[#F5F2EB]/92 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6 sm:px-8">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em]">
-            <BrandMark size={20} />
-            <span>NexERP</span>
+          <Link to="/" className="inline-flex items-center focus:outline-none">
+            <BrandLogo height={24} />
           </Link>
 
           <nav aria-label="Legal documents" className="flex items-center gap-5 font-mono text-[11px] uppercase tracking-[0.12em]">

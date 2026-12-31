@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Menu, Search, X } from 'lucide-react';
-import { BrandMark } from '../components/BrandMark';
+import { BrandLogo } from '../components/BrandMark';
 
 interface DocEntry {
   id: string;
@@ -403,9 +403,8 @@ export function DocsPage() {
             >
               {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <Link to="/" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em]">
-              <BrandMark size={20} />
-              <span>NexERP</span>
+            <Link to="/" className="flex items-center focus:outline-none">
+              <BrandLogo height={24} />
             </Link>
             <span className="hidden font-mono text-[11px] uppercase tracking-[0.14em] text-[#0F4C3A] sm:inline">
               / Documentation

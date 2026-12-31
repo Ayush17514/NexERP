@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 24 660 172" fill="none" shape-rendering="geometricPrecision">
+  <!-- Final NexERP Brand Lockup (Cap = 52% cube height, Gap = 28.8% cube width, centered optical midline y=110) -->
+  <g transform="translate(55.0, 11.42) scale(8.361)">
+    <polygon points="12,2.15 19.79,6.65 12,11.15 4.21,6.65" fill="#1B1B1B" />
+    <polygon points="3.47,7.93 11.26,12.43 11.26,16.18 3.47,11.68" fill="#292929" />
+    <polygon points="3.47,13.18 11.26,17.68 11.26,21.43 3.47,16.93" fill="#292929" />
+    <polygon points="12.74,12.43 20.53,7.93 20.53,16.93 12.74,21.43" fill="#545454" />
+  </g>
+  <text
+    x="268.3"
+    y="152"
+    font-family="'Instrument Sans', 'Inter', system-ui, -apple-system, sans-serif"
+    font-size="118"
+    font-weight="600"
+    fill="#1C1C1C"
+    letter-spacing="0.4"
+  >Ne<tspan dx="-3.2">x</tspan><tspan dx="-1.2">E</tspan><tspan dx="0.6">R</tspan><tspan dx="-0.6">P</tspan></text>
+</svg>

@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { formatFxDisclosure, formatUsdInCurrency, loadLiveExchangeRates } from '../utils/currency';
 import { PaymentCancelledError, openRazorpayCheckout } from '../utils/razorpay';
-import { BrandMark } from '../components/BrandMark';
+import { BrandLogo } from '../components/BrandMark';
 import type { ModuleCatalogItem } from '../types';
 
 const STEPS = [
@@ -291,9 +291,8 @@ export function RegisterPage() {
     >
       <header className="border-b border-[#0E0F10]/10 bg-[#F5F2EB]/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-8">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em]">
-            <BrandMark size={20} />
-            <span>NexERP</span>
+          <Link to="/" className="inline-flex items-center focus:outline-none">
+            <BrandLogo height={24} />
           </Link>
           <Link to="/" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4B5056] hover:text-[#0E0F10]">
             <ArrowLeft className="h-3.5 w-3.5" /> Back to overview

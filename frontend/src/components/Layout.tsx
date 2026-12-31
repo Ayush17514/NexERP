@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { BrandMark } from './BrandMark';
+import { BrandLogo } from './BrandMark';
 
 const navItems = [
   { to: '/app', label: 'Dashboard', icon: LayoutDashboard, perm: null, mod: 'PLATFORM' },
@@ -58,15 +58,10 @@ export function Layout() {
     <div className="flex h-full flex-col bg-[#111315] text-[#F8F7F4]">
       {/* Brand header */}
       <div className="flex items-center justify-between border-b border-[#272A2E] px-5 py-5">
-        <Link to="/app" className="flex items-center gap-2.5 focus:outline-none">
-          <BrandMark size={24} />
-          <div className="min-w-0">
-            <div className="text-[15.5px] font-semibold leading-none tracking-[-0.02em] text-white">
-              NexERP
-            </div>
-            <div className="mt-1 truncate font-mono text-[10.5px] text-[#8E9399]">
-              {tenantName || user?.tenantSlug || 'Workspace'}
-            </div>
+        <Link to="/app" className="flex min-w-0 flex-col items-start focus:outline-none">
+          <BrandLogo height={24} tone="dark" />
+          <div className="mt-1 max-w-full truncate font-mono text-[10.5px] text-[#8E9399]">
+            {tenantName || user?.tenantSlug || 'Workspace'}
           </div>
         </Link>
         <button
@@ -158,10 +153,7 @@ export function Layout() {
             >
               <Menu className="h-4 w-4" />
             </button>
-            <BrandMark size={20} />
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111315]">
-              NexERP
-            </span>
+            <BrandLogo height={24} />
           </div>
           <span className="max-w-[40vw] truncate font-mono text-[11px] text-[#6B7076]">
             {tenantName || user?.tenantSlug || 'workspace'}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { BrandMark } from '../components/BrandMark';
+import { BrandLogo } from '../components/BrandMark';
 
 const RIBBON_MODULES = [
   {
@@ -140,9 +140,8 @@ export function LandingPage() {
       {/* Minimal Swiss Masthead */}
       <header className="fixed inset-x-0 top-0 z-50 border-b border-[#0E0F10]/12 bg-[#F5F2EB]/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 sm:px-10">
-          <Link to="/" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em] text-[#0E0F10]">
-            <BrandMark size={20} />
-            <span>NexERP</span>
+          <Link to="/" className="flex items-center focus:outline-none">
+            <BrandLogo height={24} />
           </Link>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-8 text-[13px] font-medium text-[#4B5056] md:flex">
@@ -421,9 +420,8 @@ export function LandingPage() {
         <div className="mx-auto max-w-[1440px]">
           <div className="grid grid-cols-1 gap-10 pb-12 sm:grid-cols-12">
             <div className="sm:col-span-5">
-              <div className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.025em] text-[#0E0F10]">
-                <BrandMark size={18} />
-                <span>NexERP</span>
+              <div className="flex items-center">
+                <BrandLogo height={24} />
               </div>
               <p className="mt-3 max-w-sm text-[14px] leading-[1.6] text-[#4B5056]">
                 A modular, multi-tenant cloud ERP built on one shared ledger. Start with the apps your team uses today and expand without migrating systems.

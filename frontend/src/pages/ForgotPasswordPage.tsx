@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { BrandMark } from '../components/BrandMark';
+import { BrandLogo } from '../components/BrandMark';
 
 export function ForgotPasswordPage() {
   const [tenantSlug, setTenantSlug] = useState('');
@@ -32,9 +32,8 @@ export function ForgotPasswordPage() {
     <div className="flex min-h-screen flex-col bg-[#F8F7F4] bg-architectural-grid text-[#111315]">
       <header className="px-6 py-5 sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-[#111315]">
-            <BrandMark />
-            <span>NexERP</span>
+          <Link to="/" className="inline-flex items-center focus:outline-none">
+            <BrandLogo height={24} />
           </Link>
           <Link to="/login" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4B5056] hover:text-[#111315]">
             <ArrowLeft className="h-3.5 w-3.5" />
