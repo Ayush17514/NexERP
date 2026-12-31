@@ -23,8 +23,8 @@ spring:
 
   flyway:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
-    baseline-on-migrate: true
-    baseline-version: 12
+    baseline-on-migrate: ${SPRING_FLYWAY_BASELINE_ON_MIGRATE:false}
+    baseline-version: ${SPRING_FLYWAY_BASELINE_VERSION:12}
     validate-on-migrate: true
     out-of-order: false
 
