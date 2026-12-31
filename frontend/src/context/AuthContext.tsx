@@ -30,6 +30,7 @@ interface AuthContextValue {
     city?: string;
     consentAccepted?: boolean;
     policyVersion?: string;
+    planMode?: 'TRIAL' | 'PAID';
   }) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -41,6 +41,8 @@ function slugify(value: string): string {
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isTrialFlow = searchParams.get('plan') === 'trial';
 
   const [step, setStep] = useState(1);
   const [catalog, setCatalog] = useState<ModuleCatalogItem[]>([]);
@@ -50,7 +52,7 @@ export function RegisterPage() {
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugCheck, setSlugCheck] = useState<SlugCheck>({ status: 'idle', message: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('trial');
+  const paymentMode: PaymentMode = isTrialFlow ? 'trial' : 'razorpay';
   const [consentAccepted, setConsentAccepted] = useState(false);
 
   const [form, setForm] = useState({
@@ -224,6 +226,7 @@ export function RegisterPage() {
         city: form.city.trim() || undefined,
         consentAccepted: true,
         policyVersion: '2026-12-27',
+        planMode: paymentMode === 'trial' ? 'TRIAL' : 'PAID',
       } as Parameters<typeof register>[0]);
       workspaceCreated = true;
 
@@ -588,69 +591,66 @@ export function RegisterPage() {
                 </div>
               )}
 
-              {/* STEP 5: PAYMENT METHOD (RAZORPAY ONLY) */}
+              {/* STEP 5: REVIEW & ACTIVATE (TRIAL vs PAID STRICT SPLIT) */}
               {step === 5 && (
                 <div className="space-y-5">
                   <div>
                     <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#0F4C3A]">Step 5 of 5</p>
-                    <h1 className="mt-1 font-display text-2xl font-semibold tracking-[-0.02em]">Payment method</h1>
-                    <p className="mt-1 text-sm text-[#6B7076]">Review your plan and choose how to activate your workspace.</p>
+                    <h1 className="mt-1 font-display text-2xl font-semibold tracking-[-0.02em]">
+                      {isTrialFlow ? 'Start your 14-day free trial' : 'Confirm & activate'}
+                    </h1>
+                    <p className="mt-1 text-sm text-[#6B7076]">
+                      {isTrialFlow
+                        ? 'Review your selected modules and launch your workspace. No card required today.'
+                        : 'Review your selected modules and complete payment to unlock access immediately.'}
+                    </p>
                   </div>
 
-                  <div className="flex items-center justify-between border-y border-[#E5E2DC] py-3.5 text-sm">
-                    <span className="text-[#4B5056]">{form.organizationName} · {selected.length} modules</span>
-                    <div className="text-right">
-                      <span className="font-mono font-semibold text-[#0E0F10]">{formatUsdInCurrency(estimatedTotal, form.currency)}/mo</span>
-                      {fxReady >= 0 && formatFxDisclosure(form.currency) && (
-                        <p className="font-mono text-[10px] text-[#8E9399]">{formatFxDisclosure(form.currency)}</p>
-                      )}
+                  <div className="space-y-2 border-y border-[#E5E2DC] py-3.5 text-sm">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="font-medium text-[#0E0F10]">{form.organizationName}</div>
+                        <div className="mt-0.5 text-xs text-[#6B7076]">
+                          {catalog
+                            .filter((m) => m.core || selected.includes(m.code))
+                            .map((m) => m.name)
+                            .join(', ') || `${selected.length} modules`}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="font-mono font-semibold text-[#0E0F10]">
+                          {formatUsdInCurrency(estimatedTotal, form.currency)}/mo
+                        </span>
+                        {fxReady >= 0 && formatFxDisclosure(form.currency) && (
+                          <p className="font-mono text-[10px] text-[#8E9399]">{formatFxDisclosure(form.currency)}</p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">
-                    <label
-                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${
-                        paymentMode === 'trial' ? 'border-[#0F4C3A] bg-[#ECF3F0]/50' : 'border-[#E5E2DC] hover:border-[#D4D0C7]'
-                      }`}
-                    >
-                      <input type="radio" checked={paymentMode === 'trial'} onChange={() => setPaymentMode('trial')} className="mt-1 accent-[#0F4C3A]" />
+                  {isTrialFlow ? (
+                    <div className="flex items-start gap-3 rounded-lg border border-[#0F4C3A]/30 bg-[#ECF3F0]/50 p-4">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C3A]" />
                       <div>
-                        <div className="flex items-center gap-2 text-sm font-semibold text-[#0E0F10]">
-                          <ShieldCheck className="h-4 w-4 text-[#0F4C3A]" />
-                          Start 14-day free trial
-                        </div>
-                        <p className="mt-0.5 text-xs text-[#4B5056]">No card charged today. Creates your real workspace in PostgreSQL immediately.</p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${
-                        paymentMode === 'razorpay' ? 'border-[#0F4C3A] bg-[#ECF3F0]/50' : 'border-[#E5E2DC] hover:border-[#D4D0C7]'
-                      }`}
-                    >
-                      <input type="radio" checked={paymentMode === 'razorpay'} onChange={() => setPaymentMode('razorpay')} className="mt-1 accent-[#0F4C3A]" />
-                      <div className="flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 text-sm font-semibold text-[#0E0F10]">
-                            <CreditCard className="h-4 w-4 text-[#0F4C3A]" />
-                            Razorpay (UPI · Cards · NetBanking)
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                              capabilities.razorpayLive ? 'bg-[#E3F5EB] text-[#11643A]' : 'bg-[#FEF3E6] text-[#9A4A06]'
-                            }`}
-                          >
-                            {capabilities.razorpayLive ? 'LIVE' : 'KEYS REQUIRED'}
-                          </span>
-                        </div>
+                        <div className="text-sm font-semibold text-[#0E0F10]">14-day free trial included</div>
                         <p className="mt-0.5 text-xs text-[#4B5056]">
-                          {capabilities.razorpayLive
-                            ? 'Opens Razorpay secure checkout immediately after registration and verifies payment server-side.'
-                            : 'Online payments are temporarily unavailable. Please start a 14-day free trial.'}
+                          Full access to your selected modules for 14 days. No card required today — cancel anytime before billing starts.
                         </p>
                       </div>
-                    </label>
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-3 rounded-lg border border-[#0F4C3A]/30 bg-[#ECF3F0]/50 p-4">
+                      <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C3A]" />
+                      <div>
+                        <div className="text-sm font-semibold text-[#0E0F10]">Razorpay (UPI · Cards · NetBanking)</div>
+                        <p className="mt-0.5 text-xs text-[#4B5056]">
+                          {capabilities.razorpayLive
+                            ? 'Paid modules remain locked until payment is completed. Instant activation after checkout.'
+                            : 'Online payments are temporarily unavailable. Please try again shortly.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-[#4B5056]">
                     <input

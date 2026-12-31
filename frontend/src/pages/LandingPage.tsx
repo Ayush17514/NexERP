@@ -168,7 +168,7 @@ export function LandingPage() {
                   Sign in
                 </Link>
                 <Link
-                  to="/register"
+                  to="/register?plan=paid"
                   className="inline-flex items-center gap-1.5 bg-[#0E0F10] px-4 py-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[#F5F2EB] transition hover:bg-[#0F4C3A]"
                 >
                   Start <ArrowRight className="h-3.5 w-3.5" />
@@ -203,7 +203,7 @@ export function LandingPage() {
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <Link
-                  to="/register"
+                  to="/register?plan=trial"
                   className="inline-flex items-center gap-2 bg-[#0F4C3A] px-6 py-3.5 text-sm font-medium text-white transition hover:bg-[#0B3A2C]"
                 >
                   Start 14-day free trial <ArrowRight className="h-4 w-4" />
@@ -401,7 +401,7 @@ export function LandingPage() {
             </h2>
             <div className="flex flex-wrap gap-4">
               <Link
-                to="/register"
+                to="/register?plan=trial"
                 className="inline-flex items-center gap-2 bg-[#F5F2EB] px-7 py-4 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#0E0F10] transition hover:bg-white"
               >
                 Pick your modules <ArrowRight className="h-4 w-4" />
@@ -436,7 +436,7 @@ export function LandingPage() {
                 <li><a href="#ribbon" className="transition hover:text-[#0E0F10]">Pricing</a></li>
                 <li><a href="#plate" className="transition hover:text-[#0E0F10]">Live Workspace</a></li>
                 <li><a href="#specs" className="transition hover:text-[#0E0F10]">Architecture</a></li>
-                <li><Link to="/register" className="transition hover:text-[#0E0F10]">Start 14-day free trial</Link></li>
+                <li><Link to="/register?plan=trial" className="transition hover:text-[#0E0F10]">Start 14-day free trial</Link></li>
               </ul>
             </div>
 

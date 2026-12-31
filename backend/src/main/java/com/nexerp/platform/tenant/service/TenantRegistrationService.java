@@ -10,7 +10,9 @@ import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
 import com.nexerp.platform.billing.entity.TenantSubscription;
+import com.nexerp.platform.billing.entity.TrialConsumption;
 import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
+import com.nexerp.platform.billing.repository.TrialConsumptionRepository;
 import com.nexerp.platform.module.service.ModuleSubscriptionService;
 import com.nexerp.platform.security.AuthenticatedUser;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +43,12 @@ public class TenantRegistrationService {
     private final AuditService auditService;
     private final ModuleSubscriptionService moduleSubscriptionService;
     private final TenantSubscriptionRepository tenantSubscriptionRepository;
+    private TrialConsumptionRepository trialConsumptionRepository;
+
+    @Autowired(required = false)
+    public void setTrialConsumptionRepository(TrialConsumptionRepository trialConsumptionRepository) {
+        this.trialConsumptionRepository = trialConsumptionRepository;
+    }
 
     @Autowired
     public TenantRegistrationService(
@@ -110,18 +118,41 @@ public class TenantRegistrationService {
             ? moduleSubscriptionService.provisionModules(tenant, request.selectedModules())
             : List.of("PLATFORM");
 
-        // 2c. Immediately create a 14-day TRIALING subscription record (closes FIN-01 permanent free-access bypass)
+        // 2c. Create subscription record:
+        // - PAID flow -> PAST_DUE (unpaid, ZERO paid-module access until Razorpay verifies)
+        // - TRIAL flow -> 14-day TRIALING if email hasn't consumed a trial before; otherwise PAST_DUE (no email oracle!)
+        boolean isPaidSignup = "PAID".equalsIgnoreCase(request.planMode());
+        boolean trialAlreadyUsed = false;
+        if (!isPaidSignup && trialConsumptionRepository != null) {
+            String emailHash = TrialConsumption.hashCanonicalEmail(normalizedEmail);
+            if (trialConsumptionRepository.existsById(emailHash)) {
+                trialAlreadyUsed = true;
+            } else {
+                trialConsumptionRepository.saveAndFlush(new TrialConsumption(emailHash));
+            }
+        }
+        boolean requirePaymentNow = isPaidSignup || trialAlreadyUsed;
         if (tenantSubscriptionRepository != null) {
             java.math.BigDecimal monthlyTotal = moduleSubscriptionService != null
                 ? moduleSubscriptionService.getSubscriptionSummary(tenant.getId()).estimatedMonthlyTotal()
                 : java.math.BigDecimal.ZERO;
-            tenantSubscriptionRepository.save(new TenantSubscription(
+            TenantSubscription sub = new TenantSubscription(
                 tenant,
                 tenant.getCurrency(),
                 monthlyTotal,
-                java.time.OffsetDateTime.now().plusDays(14)
-            ));
+                requirePaymentNow ? null : java.time.OffsetDateTime.now().plusDays(14)
+            );
+            if (requirePaymentNow && monthlyTotal.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                sub.setStatus(TenantSubscription.Status.PAST_DUE);
+                sub.setCurrentPeriodEnd(null);
+            }
+            tenantSubscriptionRepository.save(sub);
         }
+
+        // For unpaid signups with paid modules (PAID flow or repeat trial), omit paid modules from initial JWT
+        List<String> jwtModules = (requirePaymentNow && activeModules.size() > 1)
+            ? List.of("PLATFORM")
+            : activeModules;
 
         // 3. Create initial OWNER user with BCrypt password hash
         String passwordHash = passwordEncoder.encode(request.ownerPassword());
@@ -183,7 +214,7 @@ public class TenantRegistrationService {
             owner.getEmail(),
             roles,
             permissions,
-            activeModules
+            jwtModules
         );
         String accessToken = jwtService.generateToken(principal);
 

@@ -60,7 +60,10 @@ public record TenantRegistrationRequest(
     Boolean consentAccepted,
 
     @Size(max = 40, message = "Policy version must not exceed 40 characters")
-    String policyVersion
+    String policyVersion,
+
+    @Pattern(regexp = "^(TRIAL|PAID)$", message = "planMode must be TRIAL or PAID")
+    String planMode
 ) {
     public TenantRegistrationRequest(
         String organizationName,
@@ -71,7 +74,7 @@ public record TenantRegistrationRequest(
         String ownerPassword
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            null, "USD", null, null, null, null, null, null);
+            null, "USD", null, null, null, null, null, null, "TRIAL");
     }
 
     public TenantRegistrationRequest(
@@ -84,7 +87,7 @@ public record TenantRegistrationRequest(
         List<String> selectedModules
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            selectedModules, "USD", null, null, null, null, null, null);
+            selectedModules, "USD", null, null, null, null, null, null, "TRIAL");
     }
 
     public TenantRegistrationRequest(
@@ -98,6 +101,6 @@ public record TenantRegistrationRequest(
         String currency
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            selectedModules, currency, null, null, null, null, null, null);
+            selectedModules, currency, null, null, null, null, null, null, "TRIAL");
     }
 }

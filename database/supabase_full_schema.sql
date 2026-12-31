@@ -1466,3 +1466,11 @@ ALTER TABLE webhooks
 -- =====================================================================
 ALTER TABLE billing_invoices
     ADD COLUMN IF NOT EXISTS upgrade_modules TEXT;
+
+-- =====================================================================
+-- V17 — One Free Trial Per Email (FIN-06)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS trial_consumption_history (
+    email_hash  VARCHAR(64) PRIMARY KEY,
+    consumed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
