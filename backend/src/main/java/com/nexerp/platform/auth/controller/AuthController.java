@@ -87,7 +87,17 @@ public class AuthController {
         HttpServletRequest httpRequest
     ) {
         authActionTokenService.requestEmailVerification(currentUser.tenantId(), currentUser.userId(), httpRequest.getRemoteAddr());
-        return ResponseEntity.accepted().body(new ActionMessageResponse("Verification link sent if your email is not yet verified."));
+        return ResponseEntity.accepted().body(new ActionMessageResponse("A 6-digit verification code has been sent if your email is not yet verified."));
+    }
+
+    @PostMapping("/verify-email-otp")
+    public ActionMessageResponse verifyEmailOtp(
+        @AuthenticationPrincipal AuthenticatedUser currentUser,
+        @Valid @RequestBody VerifyEmailOtpRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        authActionTokenService.verifyEmailOtp(currentUser.tenantId(), currentUser.userId(), request.code(), httpRequest.getRemoteAddr());
+        return new ActionMessageResponse("Email address verified.");
     }
 
     @PostMapping("/verify-email")

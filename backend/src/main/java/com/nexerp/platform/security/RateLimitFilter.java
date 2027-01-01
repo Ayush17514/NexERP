@@ -36,6 +36,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         "POST:/api/v1/auth/forgot-password", 5,
         "POST:/api/v1/auth/reset-password", 10,
         "POST:/api/v1/auth/verify-email", 10,
+        "POST:/api/v1/auth/verify-email-otp", 5,
         "POST:/api/v1/auth/request-email-verification", 5,
         "POST:/api/v1/tenants/register", 5,
         "GET:/api/v1/tenants/check-slug", 30

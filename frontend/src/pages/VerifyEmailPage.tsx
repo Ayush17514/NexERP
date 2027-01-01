@@ -23,10 +23,14 @@ export function VerifyEmailPage() {
     setError('');
     setStatus('verifying');
     try {
-      await apiRequest('/api/v1/auth/verify-email', {
-        method: 'POST',
-        body: JSON.stringify({ token: cleaned }),
-      });
+      const isOtp = Boolean(user) && /^\d{6}$/.test(cleaned);
+      await apiRequest(
+        isOtp ? '/api/v1/auth/verify-email-otp' : '/api/v1/auth/verify-email',
+        {
+          method: 'POST',
+          body: JSON.stringify(isOtp ? { code: cleaned } : { token: cleaned }),
+        }
+      );
       setStatus('verified');
       if (user) {
         refreshMe().catch(() => {});

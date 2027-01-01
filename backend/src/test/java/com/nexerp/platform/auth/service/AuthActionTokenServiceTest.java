@@ -105,6 +105,35 @@ class AuthActionTokenServiceTest {
         verifyNoInteractions(refreshTokenService);
     }
 
+    @Test
+    void verifyEmailOtp_validCode_marksEmailVerifiedAndConsumesToken() {
+        String otp = "482913";
+        String expectedHash = AuthActionTokenService.otpHash(tenant.getId(), user.getId(), otp);
+        AuthActionToken token = new AuthActionToken(
+            tenant, user.getId(), TokenType.EMAIL_VERIFY,
+            expectedHash, OffsetDateTime.now().plusMinutes(15)
+        );
+        when(tokenRepository.findForUpdateByTokenHashAndTypeWithTenant(expectedHash, TokenType.EMAIL_VERIFY))
+            .thenReturn(Optional.of(token));
+        when(userRepository.findByTenant_IdAndId(tenant.getId(), user.getId())).thenReturn(Optional.of(user));
+
+        service.verifyEmailOtp(tenant.getId(), user.getId(), otp, "127.0.0.1");
+
+        assertTrue(user.isEmailVerified());
+        assertNotNull(token.getUsedAt());
+        verify(auditService).record(eq(tenant), eq(user.getId()), eq("EMAIL_VERIFIED"), eq("USER"), anyString(), anyString(), eq("127.0.0.1"));
+    }
+
+    @Test
+    void verifyEmailOtp_invalidCode_throwsBadRequest() {
+        String expectedHash = AuthActionTokenService.otpHash(tenant.getId(), user.getId(), "999999");
+        when(tokenRepository.findForUpdateByTokenHashAndTypeWithTenant(expectedHash, TokenType.EMAIL_VERIFY))
+            .thenReturn(Optional.empty());
+
+        assertThrows(BadRequestException.class, () -> service.verifyEmailOtp(tenant.getId(), user.getId(), "999999", "127.0.0.1"));
+        verifyNoInteractions(userRepository);
+    }
+
     private static void setId(Object target, UUID id) throws Exception {
         Field f = target.getClass().getDeclaredField("id");
         f.setAccessible(true);

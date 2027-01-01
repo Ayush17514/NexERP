@@ -42,12 +42,14 @@ const navItems = [
 ];
 
 export function Layout() {
-  const { user, tenantName, logout, hasPermission, hasModule } = useAuth();
+  const { user, tenantName, logout, refreshMe, hasPermission, hasModule } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [sendingVerify, setSendingVerify] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
   const [verifySent, setVerifySent] = useState(false);
   const [verifyCooldown, setVerifyCooldown] = useState(0);
   const [verifyError, setVerifyError] = useState('');
@@ -67,9 +69,32 @@ export function Layout() {
       setVerifySent(true);
       setVerifyCooldown(60);
     } catch (err) {
-      setVerifyError(err instanceof Error ? err.message : 'Unable to send verification link');
+      setVerifyError(err instanceof Error ? err.message : 'Unable to send verification code');
     } finally {
       setSendingVerify(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = otpCode.replace(/\D/g, '').slice(0, 6);
+    if (cleaned.length !== 6) {
+      setVerifyError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setVerifyingOtp(true);
+    setVerifyError('');
+    try {
+      await apiRequest('/api/v1/auth/verify-email-otp', {
+        method: 'POST',
+        body: JSON.stringify({ code: cleaned }),
+      });
+      setOtpCode('');
+      await refreshMe();
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Invalid or expired code');
+    } finally {
+      setVerifyingOtp(false);
     }
   };
 
@@ -195,11 +220,11 @@ export function Layout() {
                 <div className="flex items-start gap-2.5">
                   <MailWarning className="mt-0.5 h-4 w-4 shrink-0" />
                   <div>
-                    <span className="font-medium">Please verify your email address</span>{' '}
+                    <span className="font-medium">Verify your email</span>{' '}
                     <span className="text-[#7A4A0A]/80">({user.email})</span>
-                    {verifySent && (
+                    {verifySent && !verifyError && (
                       <span className="ml-2 text-xs font-medium text-[#0F4C3A]">
-                        — Verification link sent. Check your inbox.
+                        — 6-digit code sent.
                       </span>
                     )}
                     {verifyError && (
@@ -209,18 +234,36 @@ export function Layout() {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <form onSubmit={handleVerifyOtp} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    aria-label="6-digit verification code"
+                    className="w-24 rounded-md border border-[#D9B67A] bg-white px-2.5 py-1.5 text-center font-mono text-xs font-semibold tracking-[0.2em] text-[#111315] placeholder:tracking-[0.2em] placeholder:text-[#A59D90] focus:border-[#0F4C3A] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/20"
+                  />
+                  <button
+                    type="submit"
+                    disabled={verifyingOtp || otpCode.length !== 6}
+                    className="rounded-md bg-[#0F4C3A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3A2C] disabled:opacity-50"
+                  >
+                    {verifyingOtp ? 'Checking...' : 'Verify'}
+                  </button>
                   <button
                     type="button"
                     onClick={handleResendVerification}
                     disabled={sendingVerify || verifyCooldown > 0}
-                    className="rounded-md bg-[#7A4A0A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#5E3807] disabled:opacity-60"
+                    className="rounded-md border border-[#D9B67A] bg-white/80 px-2.5 py-1.5 text-xs font-medium text-[#7A4A0A] transition-colors hover:bg-white disabled:opacity-60"
                   >
                     {sendingVerify
                       ? 'Sending...'
                       : verifyCooldown > 0
-                        ? `Resend in ${verifyCooldown}s`
-                        : 'Resend link'}
+                        ? `Resend (${verifyCooldown}s)`
+                        : 'Resend code'}
                   </button>
                   <button
                     type="button"
@@ -230,7 +273,7 @@ export function Layout() {
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
-                </div>
+                </form>
               </div>
             )}
             <Outlet />

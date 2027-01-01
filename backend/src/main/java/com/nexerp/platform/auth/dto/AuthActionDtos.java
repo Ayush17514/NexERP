@@ -29,6 +29,12 @@ public final class AuthActionDtos {
         @NotBlank String token
     ) {}
 
+    public record VerifyEmailOtpRequest(
+        @NotBlank
+        @Pattern(regexp = "^\\d{6}$", message = "Enter a valid 6-digit verification code")
+        String code
+    ) {}
+
     public record ActionMessageResponse(
         String message
     ) {}
