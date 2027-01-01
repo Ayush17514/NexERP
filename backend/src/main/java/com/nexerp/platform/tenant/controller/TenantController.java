@@ -1,6 +1,7 @@
 package com.nexerp.platform.tenant.controller;
 
 import com.nexerp.platform.auth.dto.AuthResponse;
+import com.nexerp.platform.auth.service.PreRegistrationOtpService;
 import com.nexerp.platform.security.AuthenticatedUser;
 import com.nexerp.platform.tenant.dto.TenantRegistrationRequest;
 import com.nexerp.platform.tenant.dto.TenantResponse;
@@ -8,6 +9,9 @@ import com.nexerp.platform.tenant.dto.UpdateTenantRequest;
 import com.nexerp.platform.tenant.repository.TenantRepository;
 import com.nexerp.platform.tenant.service.TenantRegistrationService;
 import com.nexerp.platform.tenant.service.TenantService;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -28,6 +32,12 @@ public class TenantController {
     private final TenantRegistrationService tenantRegistrationService;
     private final TenantService tenantService;
     private final TenantRepository tenantRepository;
+    private PreRegistrationOtpService preRegistrationOtpService;
+
+    @Autowired(required = false)
+    public void setPreRegistrationOtpService(PreRegistrationOtpService preRegistrationOtpService) {
+        this.preRegistrationOtpService = preRegistrationOtpService;
+    }
 
     public TenantController(
         TenantRegistrationService tenantRegistrationService,
@@ -58,6 +68,30 @@ public class TenantController {
             "message", exists ? "This workspace slug is already taken." : "Available."
         );
     }
+
+    @PostMapping("/email-otp/send")
+    public PreRegistrationOtpService.SendOtpResult sendRegistrationOtp(
+        @Valid @RequestBody SendPreRegOtpRequest request
+    ) {
+        return preRegistrationOtpService.sendOtp(request.email());
+    }
+
+    @PostMapping("/email-otp/verify")
+    public PreRegistrationOtpService.VerifyOtpResult verifyRegistrationOtp(
+        @Valid @RequestBody VerifyPreRegOtpRequest request
+    ) {
+        return preRegistrationOtpService.verifyOtp(request.email(), request.code(), request.challengeToken());
+    }
+
+    public record SendPreRegOtpRequest(
+        @NotBlank @Email String email
+    ) {}
+
+    public record VerifyPreRegOtpRequest(
+        @NotBlank @Email String email,
+        @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^\\d{6}$", message = "Enter a valid 6-digit verification code") String code,
+        @NotBlank String challengeToken
+    ) {}
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(

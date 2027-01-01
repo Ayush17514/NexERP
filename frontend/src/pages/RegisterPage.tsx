@@ -73,6 +73,86 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [fxReady, setFxReady] = useState(0);
 
+  // Pre-registration email OTP verification state (must complete on Step 3 BEFORE workspace creation)
+  const [otpChallenge, setOtpChallenge] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpMessage, setOtpMessage] = useState('');
+  const [emailProof, setEmailProof] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = window.setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [otpCooldown]);
+
+  const isCurrentEmailVerified =
+    Boolean(emailProof) && verifiedEmail === form.ownerEmail.trim().toLowerCase();
+
+  const handleSendOtp = async () => {
+    const email = form.ownerEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Enter a valid work email before requesting a code.');
+      return;
+    }
+    setError('');
+    setOtpMessage('');
+    setOtpSending(true);
+    try {
+      const res = await apiRequest<{ challengeToken: string; expiresInSeconds: number }>(
+        '/api/v1/tenants/email-otp/send',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        }
+      );
+      setOtpChallenge(res.challengeToken);
+      setOtpCode('');
+      setEmailProof('');
+      setVerifiedEmail('');
+      setOtpCooldown(60);
+      setOtpMessage('6-digit code sent to your inbox. Expires in 10 minutes.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send verification code.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    const email = form.ownerEmail.trim().toLowerCase();
+    const cleaned = otpCode.replace(/\D/g, '').slice(0, 6);
+    if (cleaned.length !== 6) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    if (!otpChallenge) {
+      setError('Please send a verification code first.');
+      return;
+    }
+    setError('');
+    setOtpVerifying(true);
+    try {
+      const res = await apiRequest<{ verified: boolean; emailVerificationProof: string }>(
+        '/api/v1/tenants/email-otp/verify',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email, code: cleaned, challengeToken: otpChallenge }),
+        }
+      );
+      setEmailProof(res.emailVerificationProof);
+      setVerifiedEmail(email);
+      setOtpMessage('Email verified.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid or expired verification code.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
   useEffect(() => {
     loadLiveExchangeRates().then(() => setFxReady((n) => n + 1));
     apiRequest<ModuleCatalogItem[]>('/api/v1/modules/catalog')
@@ -154,6 +234,16 @@ export function RegisterPage() {
 
   const update = (key: keyof typeof form, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === 'ownerEmail') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized !== verifiedEmail) {
+        setEmailProof('');
+        setVerifiedEmail('');
+        setOtpChallenge('');
+        setOtpCode('');
+        setOtpMessage('');
+      }
+    }
     setError('');
   };
 
@@ -173,6 +263,7 @@ export function RegisterPage() {
     }
     if (current === 3) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.ownerEmail.trim())) return 'Please enter a valid work email.';
+      if (!isCurrentEmailVerified) return 'Please verify your work email with the 6-digit code to continue.';
       if (form.phone.replace(/\D/g, '').length < 10) return 'Please enter a valid 10-digit phone number.';
     }
     return null;
@@ -227,6 +318,7 @@ export function RegisterPage() {
         consentAccepted: true,
         policyVersion: '2026-12-27',
         planMode: paymentMode === 'trial' ? 'TRIAL' : 'PAID',
+        emailVerificationProof: emailProof,
       } as Parameters<typeof register>[0]);
       workspaceCreated = true;
 
@@ -492,8 +584,75 @@ export function RegisterPage() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>Work email</label>
-                    <input type="email" required value={form.ownerEmail} onChange={(e) => update('ownerEmail', e.target.value)} placeholder="you@company.com" className={inputClass} />
+                    <div className="flex items-center justify-between">
+                      <label className={labelClass}>Work email</label>
+                      {isCurrentEmailVerified && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECF3F0] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#0F4C3A]">
+                          <Check className="h-3 w-3" /> Verified
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        required
+                        value={form.ownerEmail}
+                        onChange={(e) => update('ownerEmail', e.target.value)}
+                        placeholder="you@company.com"
+                        className={`${inputClass} flex-1`}
+                      />
+                      {!isCurrentEmailVerified && (
+                        <button
+                          type="button"
+                          onClick={handleSendOtp}
+                          disabled={otpSending || otpCooldown > 0}
+                          className="mt-1.5 shrink-0 rounded-md border border-[#0F4C3A] bg-[#ECF3F0] px-3.5 py-2 text-xs font-semibold text-[#0F4C3A] transition hover:bg-[#dcebe5] disabled:opacity-60"
+                        >
+                          {otpSending
+                            ? 'Sending...'
+                            : otpCooldown > 0
+                              ? `Resend (${otpCooldown}s)`
+                              : otpChallenge
+                                ? 'Resend code'
+                                : 'Send code'}
+                        </button>
+                      )}
+                    </div>
+
+                    {!isCurrentEmailVerified && otpChallenge && (
+                      <div className="mt-3 rounded-lg border border-[#D4D0C7] bg-[#FAF9F6] p-3">
+                        <label className="block text-[11px] font-medium text-[#373B40]">
+                          Enter the 6-digit verification code
+                        </label>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            value={otpCode}
+                            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="000000"
+                            aria-label="6-digit email verification code"
+                            className="w-36 rounded-md border border-[#D4D0C7] bg-white px-3 py-2 text-center font-mono text-sm font-semibold tracking-[0.28em] text-[#111315] placeholder:tracking-[0.28em] placeholder:text-[#A59D90] focus:border-[#0F4C3A] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/20"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleVerifyOtp}
+                            disabled={otpVerifying || otpCode.length !== 6}
+                            className="rounded-md bg-[#0F4C3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B3A2C] disabled:opacity-50"
+                          >
+                            {otpVerifying ? 'Verifying...' : 'Verify code'}
+                          </button>
+                        </div>
+                        {otpMessage && (
+                          <p className="mt-1.5 text-[11px] text-[#0F4C3A]">{otpMessage}</p>
+                        )}
+                      </div>
+                    )}
+                    {!isCurrentEmailVerified && !otpChallenge && otpMessage && (
+                      <p className="mt-1.5 text-[11px] text-[#0F4C3A]">{otpMessage}</p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

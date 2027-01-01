@@ -72,6 +72,8 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/v1/tenants/register").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/tenants/email-otp/send").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/tenants/email-otp/verify").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/tenants/check-slug").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/modules/catalog").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/billing/capabilities").permitAll()

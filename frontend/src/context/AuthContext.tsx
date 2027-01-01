@@ -31,6 +31,7 @@ interface AuthContextValue {
     consentAccepted?: boolean;
     policyVersion?: string;
     planMode?: 'TRIAL' | 'PAID';
+    emailVerificationProof?: string;
   }) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
@@ -118,6 +119,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     city?: string;
     consentAccepted?: boolean;
     policyVersion?: string;
+    planMode?: 'TRIAL' | 'PAID';
+    emailVerificationProof?: string;
   }) => {
     const res = await apiRequest<AuthResponse & { refreshToken?: string | null }>('/api/v1/tenants/register', {
       method: 'POST',

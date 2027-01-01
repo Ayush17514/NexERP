@@ -30,16 +30,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_SECONDS = 60;
     private static final int MAX_BUCKETS = 10_000;
-    private static final Map<String, Integer> ENDPOINT_LIMITS = Map.of(
-        "POST:/api/v1/auth/login", 10,
-        "POST:/api/v1/auth/refresh", 20,
-        "POST:/api/v1/auth/forgot-password", 5,
-        "POST:/api/v1/auth/reset-password", 10,
-        "POST:/api/v1/auth/verify-email", 10,
-        "POST:/api/v1/auth/verify-email-otp", 5,
-        "POST:/api/v1/auth/request-email-verification", 5,
-        "POST:/api/v1/tenants/register", 5,
-        "GET:/api/v1/tenants/check-slug", 30
+    private static final Map<String, Integer> ENDPOINT_LIMITS = Map.ofEntries(
+        Map.entry("POST:/api/v1/auth/login", 10),
+        Map.entry("POST:/api/v1/auth/refresh", 20),
+        Map.entry("POST:/api/v1/auth/forgot-password", 5),
+        Map.entry("POST:/api/v1/auth/reset-password", 10),
+        Map.entry("POST:/api/v1/auth/verify-email", 10),
+        Map.entry("POST:/api/v1/auth/verify-email-otp", 5),
+        Map.entry("POST:/api/v1/auth/request-email-verification", 5),
+        Map.entry("POST:/api/v1/tenants/register", 5),
+        Map.entry("POST:/api/v1/tenants/email-otp/send", 5),
+        Map.entry("POST:/api/v1/tenants/email-otp/verify", 5),
+        Map.entry("GET:/api/v1/tenants/check-slug", 30)
     );
 
     private final ObjectMapper objectMapper;

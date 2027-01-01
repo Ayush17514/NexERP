@@ -10,6 +10,7 @@ import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
 import com.nexerp.platform.auth.service.AuthActionTokenService;
+import com.nexerp.platform.auth.service.PreRegistrationOtpService;
 import com.nexerp.platform.billing.entity.TenantSubscription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +51,7 @@ public class TenantRegistrationService {
     private final TenantSubscriptionRepository tenantSubscriptionRepository;
     private TrialConsumptionRepository trialConsumptionRepository;
     private AuthActionTokenService authActionTokenService;
+    private PreRegistrationOtpService preRegistrationOtpService;
 
     @Autowired(required = false)
     public void setTrialConsumptionRepository(TrialConsumptionRepository trialConsumptionRepository) {
@@ -59,6 +61,11 @@ public class TenantRegistrationService {
     @Autowired(required = false)
     public void setAuthActionTokenService(AuthActionTokenService authActionTokenService) {
         this.authActionTokenService = authActionTokenService;
+    }
+
+    @Autowired(required = false)
+    public void setPreRegistrationOtpService(PreRegistrationOtpService preRegistrationOtpService) {
+        this.preRegistrationOtpService = preRegistrationOtpService;
     }
 
     @Autowired
@@ -104,6 +111,13 @@ public class TenantRegistrationService {
 
         if (Boolean.FALSE.equals(request.consentAccepted())) {
             throw new BadRequestException("You must accept the Terms of Service, Privacy Policy, and Refund Policy to register");
+        }
+
+        // Enforce pre-registration email ownership proof BEFORE creating any tenant, user, trial, or billing row
+        boolean emailVerifiedAtSignup = false;
+        if (preRegistrationOtpService != null) {
+            preRegistrationOtpService.assertValidProof(normalizedEmail, request.emailVerificationProof());
+            emailVerifiedAtSignup = true;
         }
 
         if (tenantRepository.existsBySlug(normalizedSlug)) {
@@ -167,15 +181,17 @@ public class TenantRegistrationService {
 
         // 3. Create initial OWNER user with BCrypt password hash
         String passwordHash = passwordEncoder.encode(request.ownerPassword());
-        User owner = userRepository.save(
-            new User(
-                tenant,
-                request.ownerFirstName().trim(),
-                request.ownerLastName() == null ? null : request.ownerLastName().trim(),
-                normalizedEmail,
-                passwordHash
-            )
+        User ownerEntity = new User(
+            tenant,
+            request.ownerFirstName().trim(),
+            request.ownerLastName() == null ? null : request.ownerLastName().trim(),
+            normalizedEmail,
+            passwordHash
         );
+        if (emailVerifiedAtSignup) {
+            ownerEntity.setEmailVerified(true);
+        }
+        User owner = userRepository.save(ownerEntity);
 
         // 4. Assign OWNER role
         userRoleRepository.save(new UserRole(owner, ownerRole));
@@ -208,8 +224,8 @@ public class TenantRegistrationService {
             ipAddress
         );
 
-        // 5b. Dispatch initial email verification link (never fails registration if email delivery errors)
-        if (authActionTokenService != null) {
+        // 5b. Only dispatch post-signup OTP when pre-registration proof wasn't enforced (e.g. legacy callers/tests)
+        if (!emailVerifiedAtSignup && authActionTokenService != null) {
             try {
                 authActionTokenService.requestEmailVerification(tenant.getId(), owner.getId(), ipAddress);
             } catch (Exception ex) {

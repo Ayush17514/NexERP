@@ -63,7 +63,9 @@ public record TenantRegistrationRequest(
     String policyVersion,
 
     @Pattern(regexp = "^(TRIAL|PAID)$", message = "planMode must be TRIAL or PAID")
-    String planMode
+    String planMode,
+
+    String emailVerificationProof
 ) {
     public TenantRegistrationRequest(
         String organizationName,
@@ -74,7 +76,7 @@ public record TenantRegistrationRequest(
         String ownerPassword
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            null, "USD", null, null, null, null, null, null, "TRIAL");
+            null, "USD", null, null, null, null, null, null, "TRIAL", null);
     }
 
     public TenantRegistrationRequest(
@@ -87,7 +89,7 @@ public record TenantRegistrationRequest(
         List<String> selectedModules
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            selectedModules, "USD", null, null, null, null, null, null, "TRIAL");
+            selectedModules, "USD", null, null, null, null, null, null, "TRIAL", null);
     }
 
     public TenantRegistrationRequest(
@@ -101,6 +103,6 @@ public record TenantRegistrationRequest(
         String currency
     ) {
         this(organizationName, organizationSlug, ownerFirstName, ownerLastName, ownerEmail, ownerPassword,
-            selectedModules, currency, null, null, null, null, null, null, "TRIAL");
+            selectedModules, currency, null, null, null, null, null, null, "TRIAL", null);
     }
 }
