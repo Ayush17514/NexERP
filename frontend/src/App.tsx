@@ -23,6 +23,7 @@ import { AuditLogsPage } from './pages/AuditLogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { LegalPage } from './pages/LegalPage';
 import { DocsPage } from './pages/DocsPage';
 
@@ -51,6 +52,7 @@ export function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/terms" element={<LegalPage type="terms" />} />
               <Route path="/privacy" element={<LegalPage type="privacy" />} />
               <Route path="/refund" element={<LegalPage type="refund" />} />

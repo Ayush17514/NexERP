@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Blocks,
@@ -9,6 +9,7 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
+  MailWarning,
   Menu,
   ShieldCheck,
   ShoppingCart,
@@ -19,6 +20,7 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
+import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from './BrandMark';
 
@@ -44,6 +46,32 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [verifySent, setVerifySent] = useState(false);
+  const [verifyCooldown, setVerifyCooldown] = useState(0);
+  const [verifyError, setVerifyError] = useState('');
+
+  useEffect(() => {
+    if (verifyCooldown <= 0) return;
+    const timer = window.setTimeout(() => setVerifyCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [verifyCooldown]);
+
+  const handleResendVerification = async () => {
+    if (sendingVerify || verifyCooldown > 0) return;
+    setSendingVerify(true);
+    setVerifyError('');
+    try {
+      await apiRequest('/api/v1/auth/request-email-verification', { method: 'POST' });
+      setVerifySent(true);
+      setVerifyCooldown(60);
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Unable to send verification link');
+    } finally {
+      setSendingVerify(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -162,6 +190,49 @@ export function Layout() {
 
         <main className="flex-1 overflow-auto p-5 sm:p-8 lg:p-10">
           <div key={location.pathname} className="nex-route-view mx-auto max-w-6xl">
+            {user && user.emailVerified === false && !bannerDismissed && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E5C99A] bg-[#FDF6E9] px-4 py-3 text-sm text-[#7A4A0A]">
+                <div className="flex items-start gap-2.5">
+                  <MailWarning className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <span className="font-medium">Please verify your email address</span>{' '}
+                    <span className="text-[#7A4A0A]/80">({user.email})</span>
+                    {verifySent && (
+                      <span className="ml-2 text-xs font-medium text-[#0F4C3A]">
+                        — Verification link sent. Check your inbox.
+                      </span>
+                    )}
+                    {verifyError && (
+                      <span className="ml-2 text-xs font-medium text-[#8C2323]">
+                        — {verifyError}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={sendingVerify || verifyCooldown > 0}
+                    className="rounded-md bg-[#7A4A0A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#5E3807] disabled:opacity-60"
+                  >
+                    {sendingVerify
+                      ? 'Sending...'
+                      : verifyCooldown > 0
+                        ? `Resend in ${verifyCooldown}s`
+                        : 'Resend link'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss verification banner"
+                    onClick={() => setBannerDismissed(true)}
+                    className="rounded p-1 text-[#7A4A0A]/70 hover:bg-[#7A4A0A]/10 hover:text-[#7A4A0A]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             <Outlet />
           </div>
         </main>

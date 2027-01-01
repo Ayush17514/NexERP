@@ -7,11 +7,17 @@ import com.nexerp.platform.auth.dto.RefreshTokenRequest;
 import com.nexerp.platform.auth.service.AuthActionTokenService;
 import com.nexerp.platform.auth.service.AuthService;
 import com.nexerp.platform.security.AuthenticatedUser;
+import com.nexerp.platform.user.entity.User;
+import com.nexerp.platform.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -19,6 +25,12 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthActionTokenService authActionTokenService;
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    public void setUserRepository(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
     public AuthController(AuthService authService, AuthActionTokenService authActionTokenService) {
         this.authService = authService;
@@ -88,7 +100,36 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public AuthenticatedUser me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return currentUser;
+    public MeResponse me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        boolean emailVerified = false;
+        if (userRepository != null) {
+            emailVerified = userRepository
+                .findByTenant_IdAndId(currentUser.tenantId(), currentUser.userId())
+                .map(User::isEmailVerified)
+                .orElse(false);
+        }
+        return new MeResponse(
+            currentUser.userId(),
+            currentUser.tenantId(),
+            currentUser.tenantSlug(),
+            currentUser.email(),
+            currentUser.roles(),
+            currentUser.permissions(),
+            currentUser.activeModules(),
+            currentUser.currency(),
+            emailVerified
+        );
     }
+
+    public record MeResponse(
+        UUID userId,
+        UUID tenantId,
+        String tenantSlug,
+        String email,
+        List<String> roles,
+        List<String> permissions,
+        List<String> activeModules,
+        String currency,
+        boolean emailVerified
+    ) {}
 }

@@ -9,7 +9,10 @@ import com.nexerp.platform.access.service.DefaultRoleProvisioningService;
 import com.nexerp.platform.access.service.DefaultRoleType;
 import com.nexerp.platform.audit.service.AuditService;
 import com.nexerp.platform.auth.dto.AuthResponse;
+import com.nexerp.platform.auth.service.AuthActionTokenService;
 import com.nexerp.platform.billing.entity.TenantSubscription;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.nexerp.platform.billing.entity.TrialConsumption;
 import com.nexerp.platform.billing.repository.TenantSubscriptionRepository;
 import com.nexerp.platform.billing.repository.TrialConsumptionRepository;
@@ -34,6 +37,8 @@ import java.util.Map;
 @Service
 public class TenantRegistrationService {
 
+    private static final Logger log = LoggerFactory.getLogger(TenantRegistrationService.class);
+
     private final TenantRepository tenantRepository;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
@@ -44,10 +49,16 @@ public class TenantRegistrationService {
     private final ModuleSubscriptionService moduleSubscriptionService;
     private final TenantSubscriptionRepository tenantSubscriptionRepository;
     private TrialConsumptionRepository trialConsumptionRepository;
+    private AuthActionTokenService authActionTokenService;
 
     @Autowired(required = false)
     public void setTrialConsumptionRepository(TrialConsumptionRepository trialConsumptionRepository) {
         this.trialConsumptionRepository = trialConsumptionRepository;
+    }
+
+    @Autowired(required = false)
+    public void setAuthActionTokenService(AuthActionTokenService authActionTokenService) {
+        this.authActionTokenService = authActionTokenService;
     }
 
     @Autowired
@@ -196,6 +207,15 @@ public class TenantRegistrationService {
             details.toString(),
             ipAddress
         );
+
+        // 5b. Dispatch initial email verification link (never fails registration if email delivery errors)
+        if (authActionTokenService != null) {
+            try {
+                authActionTokenService.requestEmailVerification(tenant.getId(), owner.getId(), ipAddress);
+            } catch (Exception ex) {
+                log.warn("Could not send initial verification email for tenant '{}': {}", tenant.getSlug(), ex.getClass().getSimpleName());
+            }
+        }
 
         // 6. Issue JWT for immediate sign-in
         List<String> roles = userRoleRepository.findRoleNamesByTenantIdAndUserId(

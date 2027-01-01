@@ -31,6 +31,7 @@ export interface AuthenticatedUser {
   permissions: string[];
   activeModules?: string[];
   currency?: string;
+  emailVerified?: boolean;
 }
 
 export interface ModuleCatalogItem {
